@@ -1,0 +1,361 @@
+{
+  "version": 2,
+  "format": "ai-lab-notebook/content@2",
+  "title": "AI Experiments — Interactive Lab Notebook",
+  "site": {
+    "brand": "LAB//NOTEBOOK",
+    "kicker": "INTERACTIVE NOTEBOOK · CONTENT FROM ONE JSON FILE",
+    "headline": [
+      "Prompt in,",
+      "page out."
+    ],
+    "tagline": "A dark, precise reading surface for a growing pile of single-file AI experiments — with the content held in one editable JSON document.",
+    "footerNote": "Self-contained HTML. No build step, no CDN, no tracking. Template choice, width and any edits stay in your browser."
+  },
+  "theme": {
+    "default": "lab",
+    "options": [
+      "lab",
+      "editorial",
+      "terminal",
+      "aurora"
+    ]
+  },
+  "templates": [
+    {
+      "id": "default",
+      "name": "Default",
+      "description": "Title + markdown body. The plain fallback used when nothing else fits.",
+      "structure": "<h2 class=\"tpl-h\">{{title}}</h2>\n<div class=\"tpl-body\">{{content}}</div>"
+    },
+    {
+      "id": "notebook",
+      "name": "Notebook entry",
+      "description": "Kicker label, display heading, lede paragraph, then the body. Matches the lab-notebook sections.",
+      "structure": "<p class=\"kicker\">{{kicker}}</p>\n<h2 class=\"display-sm\">{{title}}</h2>\n<p class=\"lede\">{{lede}}</p>\n<div class=\"panel tpl-body\">{{content}}</div>",
+      "extraData": {
+        "kicker": "ENTRY",
+        "lede": ""
+      }
+    },
+    {
+      "id": "two-column",
+      "name": "Two columns",
+      "description": "Wide body with a narrow side column.",
+      "structure": "<div class=\"tpl-cols\"><div class=\"tpl-main\">{{content}}</div><aside class=\"tpl-side panel\">{{columnOne}}</aside></div>",
+      "extraData": {
+        "columnOne": "Side note."
+      }
+    },
+    {
+      "id": "three-column",
+      "name": "Three columns",
+      "description": "Narrow / wide / narrow.",
+      "structure": "<div class=\"tpl-cols three\"><div class=\"tpl-side panel\">{{columnOne}}</div><div class=\"tpl-main\">{{content}}</div><div class=\"tpl-side panel\">{{columnTwo}}</div></div>",
+      "extraData": {
+        "columnOne": "",
+        "columnTwo": ""
+      }
+    },
+    {
+      "id": "sidebar",
+      "name": "Sidebar layout",
+      "description": "Body plus a persistent sidebar (index, caveats, links).",
+      "structure": "<div class=\"tpl-cols\"><div class=\"tpl-main\">{{content}}</div><aside class=\"tpl-side panel\">{{sidebar}}</aside></div>",
+      "extraData": {
+        "sidebar": ""
+      }
+    },
+    {
+      "id": "hero-banner",
+      "name": "Hero banner",
+      "description": "Full-bleed banner image with title and subtitle over it. Triple braces pass raw HTML/URL through untouched.",
+      "structure": "<div class=\"tpl-hero\" style=\"background-image:url('{{{heroImage}}}')\"><div class=\"tpl-hero-in\"><p class=\"kicker light\">{{subtitle}}</p><h2 class=\"display-sm on-media\">{{title}}</h2><div class=\"tpl-body on-media\">{{content}}</div></div></div>",
+      "extraData": {
+        "subtitle": "BANNER",
+        "heroImage": ""
+      }
+    },
+    {
+      "id": "figure-split",
+      "name": "Figure split",
+      "description": "Text next to an optional figure. Empty figureUrl hides the figure slot.",
+      "structure": "<div class=\"tpl-cols figure\"><div class=\"tpl-main\">{{content}}</div><figure class=\"tpl-figure panel\">{{{figureHtml}}}<figcaption>{{caption}}</figcaption></figure></div>",
+      "extraData": {
+        "figureHtml": "",
+        "caption": "Schematic — illustrative only."
+      }
+    },
+    {
+      "id": "callout",
+      "name": "Callout card",
+      "description": "Single emphasised block for one idea, warning or citation.",
+      "structure": "<div class=\"callout\"><p class=\"kicker\">{{kicker}}</p><h3 class=\"callout-h\">{{title}}</h3><div class=\"tpl-body\">{{content}}</div></div>",
+      "extraData": {
+        "kicker": "NOTE"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "pipeline",
+      "num": "01",
+      "kicker": "WORKFLOW",
+      "heading": "From prompt to published page",
+      "lede": "Six steps, repeated until the thing stops breaking. Press play to walk the pipeline; each stage shows what actually happened on a typical session.",
+      "viz": "pipeline",
+      "schematic": true,
+      "caption": "Schematic — stage order is real, the per-stage timings are illustrative.",
+      "stages": [
+        {
+          "name": "Intent",
+          "detail": "Write one sentence about the outcome. No stack, no file layout.",
+          "tag": "prompt"
+        },
+        {
+          "name": "Generate",
+          "detail": "Ask for a complete single-file artifact. Self-contained beats tidy.",
+          "tag": "model"
+        },
+        {
+          "name": "Run",
+          "detail": "Open the file locally. Most failures appear in the first five seconds.",
+          "tag": "local"
+        },
+        {
+          "name": "Report",
+          "detail": "Paste the console error verbatim. Do not paraphrase it.",
+          "tag": "loop"
+        },
+        {
+          "name": "Shrink",
+          "detail": "Request the smallest diff that fixes it. Big rewrites lose working parts.",
+          "tag": "loop"
+        },
+        {
+          "name": "Publish",
+          "detail": "Commit, push to Pages, re-check offline. Done.",
+          "tag": "ship"
+        }
+      ]
+    },
+    {
+      "id": "economics",
+      "num": "02",
+      "kicker": "ITERATION ECONOMICS",
+      "heading": "Where the effort actually goes",
+      "lede": "Drag the sliders. The readouts recompute instantly from a deliberately simple model — useful for intuition, useless for forecasting.",
+      "viz": "sliders",
+      "schematic": true,
+      "caption": "Schematic — a toy model, not a measurement. Nothing here is cited because nothing here is measured.",
+      "controls": [
+        {
+          "id": "iterations",
+          "label": "Iteration rounds",
+          "min": 1,
+          "max": 40,
+          "value": 14,
+          "unit": "rounds"
+        },
+        {
+          "id": "tokens",
+          "label": "Tokens reviewed per round",
+          "min": 200,
+          "max": 8000,
+          "step": 100,
+          "value": 1800,
+          "unit": "tok"
+        },
+        {
+          "id": "defects",
+          "label": "Defects found per round",
+          "min": 0,
+          "max": 6,
+          "value": 2,
+          "unit": "bugs"
+        }
+      ],
+      "notes": [
+        "Review cost grows linearly with rounds; defect count usually decays geometrically.",
+        "The interesting failure is a rewrite that silently drops a feature that already worked.",
+        "Rounds beyond ~25 mostly buy regressions, not progress."
+      ]
+    },
+    {
+      "id": "coverage",
+      "num": "03",
+      "kicker": "COVERAGE MAP",
+      "heading": "Which tool made which kind of thing",
+      "lede": "Counted directly from the links in this JSON — hover any cell to see the artifacts behind it. This grid is measured, not guessed.",
+      "viz": "matrix",
+      "schematic": false,
+      "caption": "Measured — cells are counted from the markdown links stored in content.json pages.",
+      "kinds": [
+        "game",
+        "tool",
+        "audio",
+        "xr",
+        "graphics"
+      ]
+    },
+    {
+      "id": "layers",
+      "num": "04",
+      "kicker": "ARCHITECTURE",
+      "heading": "Five layers, one file of content",
+      "lede": "Hover or tap a layer to isolate it. Every layer below the top one could be swapped without touching the others.",
+      "viz": "layers",
+      "schematic": true,
+      "caption": "Schematic diagram — the file names and data flow are real; the proportions are not.",
+      "items": [
+        {
+          "name": "Theme layer",
+          "file": "data-theme on <html>",
+          "detail": "Four palettes as CSS custom properties. Switching a template is one attribute change, so nothing repaints twice."
+        },
+        {
+          "name": "Shell",
+          "file": "index.html",
+          "detail": "Sticky bar, side menu, hero particle field, section scaffolding, reveal-on-scroll observer."
+        },
+        {
+          "name": "Template engine",
+          "file": "renderTemplate()",
+          "detail": "Replaces {{{raw}}} tokens first, then {{markdown}} tokens. Twelve lines of JavaScript, no dependencies."
+        },
+        {
+          "name": "Markdown",
+          "file": "md()",
+          "detail": "A minimal in-file renderer: headings, lists, tables, code, quotes, links, emphasis. Replaces the old CDN dependency."
+        },
+        {
+          "name": "Content",
+          "file": "content.json",
+          "detail": "Site metadata, numbered sections, page templates, pages, sources. The only file you need to edit."
+        }
+      ]
+    },
+    {
+      "id": "ledger",
+      "num": "05",
+      "kicker": "LEDGER",
+      "heading": "Everything this notebook points at",
+      "lede": "One dot per linked artifact, grouped by the page that cites it. Hover a dot for its label; click to jump to the page.",
+      "viz": "dotgrid",
+      "schematic": false,
+      "caption": "Measured — dots are generated from the links found in content.json at load time."
+    },
+    {
+      "id": "standards",
+      "num": "06",
+      "kicker": "PLATFORM NOTES",
+      "heading": "Motion, storage and the offline rule",
+      "lede": "Three browser features carry most of the weight here. All three have well-defined behaviour, which is why they are safe to build on.",
+      "viz": "checklist",
+      "schematic": false,
+      "caption": "Real behaviour — each item links to the specification or reference it relies on.",
+      "checks": [
+        {
+          "label": "prefers-reduced-motion",
+          "text": "Particle field freezes, transitions collapse to zero, scroll reveals resolve immediately. Checked in JS as well as CSS, because canvas animation is invisible to a media query.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion"
+        },
+        {
+          "label": "IntersectionObserver",
+          "text": "Charts, bars and dot grids animate once when they enter the viewport, then stop observing. Cheaper than scroll listeners and it survives theme switches.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver"
+        },
+        {
+          "label": "localStorage",
+          "text": "Theme, width preference and your edited copy of content.json persist between visits. Opening index.html from disk cannot fetch a sibling JSON file, so the notebook ships with an embedded fallback copy.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": 1,
+      "template": "notebook",
+      "icon": "spark",
+      "title": "Welcome to the lab notebook",
+      "kicker": "READ ME FIRST",
+      "lede": "What this site is, how it is wired, and where the content actually lives.",
+      "content": "This page is rendered from **one JSON file** (`content.json`) through a small template engine that runs entirely in your browser. There is no build step, no server requirement and no framework.\n\nThe whole thing is deliberately boring in the best way:\n\n- `content.json` holds the site text, the page list, the page templates and the source links.\n- `index.html` reads it, renders markdown, and paints it with whichever theme you pick.\n- `editor.html` edits the same JSON and can even let you invent new page templates.\n\nYour edits are kept in `localStorage`, so you can experiment freely. Use **Export** in the editor to write a clean `content.json` back to disk and replace the shipped one.\n\n> Everything numeric you see in the diagrams is either *measured* (counted straight out of this JSON) or explicitly labelled **schematic**. Nothing is invented and dressed up as data."
+    },
+    {
+      "id": 2,
+      "template": "default",
+      "icon": "gamepad",
+      "title": "Local AI experiments",
+      "content": "Experiments that run locally in the browser — no install, no account, no telemetry. Each link opens a single self-contained HTML file.\n\n[AI Shooter](https://Mythios-13.github.io/LocalTests/Shooter/outrun-shooter.html)\n\n[City Walker — GTA-like procedural city](https://Mythios-13.github.io/LocalTests/Walker/procedural-city-walker.html)\n\n[WhisperWood — relaxing exploration](https://Mythios-13.github.io/LocalTests/whisperwood/forest.html)\n\n[SketchBoard — just draw something](https://Mythios-13.github.io/LocalTests/SketchBoard/index.html)"
+    },
+    {
+      "id": 3,
+      "template": "default",
+      "icon": "brain",
+      "title": "OpenAI-built experiments",
+      "content": "Generated iteratively with OpenAI's free plan, reasoning mode enabled. The pattern that worked: describe the outcome, run it, report what broke, ask for the smallest fix, repeat.\n\n[Autoplayed Snake](https://Mythios-13.github.io/snake/snake.html)\n\n[Vector Game](https://Mythios-13.github.io/vectorgame/vector.html)\n\n[Mario-like with level editor](https://Mythios-13.github.io/mariolike/leveleditor.html)\n\n[WebXR Minecraft-like](https://Mythios-13.github.io/webXr/index.html)\n\n[Binaural audio](https://Mythios-13.github.io/Binaural/index.html)\n\n[Binaural audio V2 — mobile friendly](https://Mythios-13.github.io/Binaural/indexV2.html)"
+    },
+    {
+      "id": 4,
+      "template": "default",
+      "icon": "code",
+      "title": "Copilot-built experiments",
+      "content": "Generated iteratively with GitHub Copilot (free tier) inside VS Code. Inline completion suits small, local changes better than long prompts: put the function signature above, describe the body, accept, test."
+    },
+    {
+      "id": 5,
+      "template": "default",
+      "icon": "bolt",
+      "title": "Grok-built experiments",
+      "content": "Generated iteratively with Grok (SuperGrok plan). Long-form prompt generation turned out to be the sweet spot here.\n\n[Aurora Prompt Master](https://Mythios-13.github.io/GrokPromptGenerator/auroraLabV1.html)\n\n[Aurora Prompt Master V3](https://Mythios-13.github.io/GrokPromptGenerator/auroraLabV3_5.html)\n\n[Last Frame Saver](https://Mythios-13.github.io/LastFrameSaved/index.html)"
+    },
+    {
+      "id": 6,
+      "template": "figure-split",
+      "icon": "book",
+      "title": "Template reference",
+      "kicker": "REFERENCE",
+      "lede": "How a page template is written, and every token the engine understands.",
+      "caption": "Tokens are plain text inside double braces. Raw tokens use triple braces.",
+      "figureHtml": "<pre class=\"mono-block\">{\n  \"id\": \"notebook\",\n  \"name\": \"Notebook entry\",\n  \"structure\":\n    \"&lt;p class=&quot;kicker&quot;&gt;{{kicker}}&lt;/p&gt;\\n\"\n    + \"&lt;h2&gt;{{title}}&lt;/h2&gt;\\n\"\n    + \"&lt;div&gt;{{content}}&lt;/div&gt;\",\n  \"extraData\": {\n    \"kicker\": \"ENTRY\",\n    \"lede\": \"\"\n  }\n}</pre>",
+      "content": "A template is just a string with holes in it. Two kinds of hole:\n\n| Token | Behaviour |\n| --- | --- |\n| `{{content}}` | Page body, parsed as markdown |\n| `{{title}}` | Page title, escaped |\n| `{{extraKey}}` | Value from the page's `extraData`, parsed as markdown |\n| `{{{rawToken}}}` | Value inserted verbatim — URLs, SVG, `<pre>` blocks |\n\nSubstitution happens raw-first, then markdown-first, exactly as before. Unknown tokens render as empty strings rather than crashing the page, so a typo costs you a blank box instead of a dead site.\n\nWrite CSS classes into your structure (`panel`, `kicker`, `lede`, `tpl-cols`, `callout`) instead of hard-coded colours — then the template automatically works in all four themes."
+    },
+    {
+      "id": 7,
+      "template": "callout",
+      "icon": "info",
+      "title": "About the code",
+      "kicker": "PROVENANCE",
+      "content": "Every line here was produced iteratively with AI assistance — OpenAI free-plan reasoning and Copilot free in VS Code — reviewed by hand, then trimmed until the page still worked with the network unplugged.\n\nIf something reads oddly, it is probably a prompt that was never re-read afterwards. That is the honest failure mode of this workflow, and the reason the numbers in the diagrams carry labels."
+    }
+  ],
+  "sources": [
+    {
+      "label": "content.json (this notebook's data)",
+      "url": "content.json",
+      "note": "Primary source. Every measured number on this page is computed from it at runtime."
+    },
+    {
+      "label": "MDN — prefers-reduced-motion",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion",
+      "note": "Reference for the reduced-motion media feature."
+    },
+    {
+      "label": "MDN — IntersectionObserver",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver",
+      "note": "Reference for viewport-triggered animation."
+    },
+    {
+      "label": "MDN — Window: localStorage",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+      "note": "Reference for persistence of theme, width and edits."
+    },
+    {
+      "label": "MDN — File API",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/File",
+      "note": "Used by the editor to import a content.json you picked from disk."
+    }
+  ]
+}

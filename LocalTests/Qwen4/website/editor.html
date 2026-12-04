@@ -1,0 +1,2102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="lab" data-wide="0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<title>Lab Editor — content.json workbench</title>
+<meta name="robots" content="noindex" />
+<meta name="description" content="Offline editor for the lab notebook content.json: pages, page templates, sections and sources." />
+
+<!-- ░░ NO-FLASH TEMPLATE INIT — runs before first paint ░░ -->
+<script>
+(function () {
+  var d = document.documentElement, t = null, w = null, r = null;
+  try { t = localStorage.getItem('ailab.theme'); } catch (e) {}
+  try { w = localStorage.getItem('ailab.wide'); } catch (e) {}
+  try { r = localStorage.getItem('ailab.rail'); } catch (e) {}
+  if (t) d.setAttribute('data-theme', t);
+  if (w) d.setAttribute('data-wide', w);
+  if (r === '0') d.setAttribute('data-rail', '0');
+  try {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) d.setAttribute('data-motion', 'reduced');
+  } catch (e) {}
+})();
+</script>
+
+<style>
+/* ══════════════════════════════════════════════════════════════
+   1 · TOKENS — every theme is a set of custom properties
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --rail:248px; --gap:22px; --topbar:58px;
+  --measure:880px; --measure-wide:1240px;
+  --r-sm:6px; --r-md:10px; --r-lg:16px;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --dur:.42s;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+}
+
+/* ── Theme A · LAB (deep ink + hairlines + cyan/violet) ───────── */
+html[data-theme="lab"]{
+  --bg:#06080f; --bg-2:#0a0e1a; --bg-3:#0d1322;
+  --mesh:radial-gradient(1100px 620px at 12% -8%,rgba(56,225,255,.14),transparent 60%),
+         radial-gradient(900px 560px at 92% 4%,rgba(169,123,255,.13),transparent 62%),
+         radial-gradient(700px 500px at 50% 108%,rgba(56,225,255,.07),transparent 60%);
+  --panel:rgba(255,255,255,.035); --panel-2:rgba(255,255,255,.055);
+  --brd:rgba(255,255,255,.10); --hair:rgba(255,255,255,.07); --brd-strong:rgba(255,255,255,.2);
+  --ink:#e9edf7; --dim:#9ba7c0; --mute:#69748e;
+  --accent:#38e1ff; --accent-2:#a97bff; --accent-ink:#04121a;
+  --grad:linear-gradient(96deg,#ffffff 0%,#8ef0ff 42%,#a97bff 88%);
+  --glow:0 0 0 1px rgba(56,225,255,.22),0 18px 46px -22px rgba(56,225,255,.5);
+  --shadow:0 24px 60px -34px rgba(0,0,0,.9);
+  --font-display:var(--sans); --font-body:var(--sans); --font-kicker:var(--mono);
+  --blur:14px; --grid-op:.5; --track:rgba(255,255,255,.10);
+  color-scheme:dark;
+}
+/* ── Theme B · EDITORIAL (warm paper + serif) ─────────────────── */
+html[data-theme="editorial"]{
+  --bg:#f4efe5; --bg-2:#efe8db; --bg-3:#e9e1d2;
+  --mesh:radial-gradient(900px 520px at 8% -6%,rgba(180,85,45,.12),transparent 60%),
+         radial-gradient(820px 480px at 96% 2%,rgba(47,111,94,.12),transparent 60%);
+  --panel:rgba(255,255,255,.62); --panel-2:rgba(255,255,255,.8);
+  --brd:rgba(46,36,26,.16); --hair:rgba(46,36,26,.10); --brd-strong:rgba(46,36,26,.34);
+  --ink:#211b15; --dim:#5f5548; --mute:#8b8071;
+  --accent:#b4552d; --accent-2:#2f6f5e; --accent-ink:#fff8f1;
+  --grad:linear-gradient(96deg,#211b15 0%,#b4552d 48%,#2f6f5e 96%);
+  --glow:0 1px 0 rgba(255,255,255,.7) inset,0 14px 34px -26px rgba(46,36,26,.6);
+  --shadow:0 20px 44px -34px rgba(46,36,26,.55);
+  --font-display:var(--serif); --font-body:var(--serif); --font-kicker:var(--mono);
+  --blur:6px; --grid-op:.28; --track:rgba(46,36,26,.14);
+  color-scheme:light;
+}
+/* ── Theme C · TERMINAL (phosphor green, mono everything) ─────── */
+html[data-theme="terminal"]{
+  --bg:#03100a; --bg-2:#05170e; --bg-3:#072014;
+  --mesh:radial-gradient(1000px 560px at 14% -10%,rgba(57,255,155,.10),transparent 60%),
+         radial-gradient(760px 460px at 90% 6%,rgba(201,255,79,.07),transparent 60%);
+  --panel:rgba(57,255,155,.045); --panel-2:rgba(57,255,155,.075);
+  --brd:rgba(57,255,155,.24); --hair:rgba(57,255,155,.13); --brd-strong:rgba(57,255,155,.45);
+  --ink:#c6ffd9; --dim:#79dba4; --mute:#4f9c74;
+  --accent:#39ff9b; --accent-2:#c9ff4f; --accent-ink:#02150c;
+  --grad:linear-gradient(96deg,#d9ffe8 0%,#39ff9b 46%,#c9ff4f 96%);
+  --glow:0 0 0 1px rgba(57,255,155,.3),0 0 34px -10px rgba(57,255,155,.45);
+  --shadow:0 22px 50px -30px rgba(0,20,10,.9);
+  --font-display:var(--mono); --font-body:var(--mono); --font-kicker:var(--mono);
+  --blur:8px; --grid-op:.6; --track:rgba(57,255,155,.16);
+  color-scheme:dark;
+}
+/* ── Theme D · AURORA (light gradient mesh, glass) ────────────── */
+html[data-theme="aurora"]{
+  --bg:#f5f7ff; --bg-2:#eef1ff; --bg-3:#e7ebff;
+  --mesh:radial-gradient(760px 460px at 6% -6%,rgba(91,108,255,.22),transparent 62%),
+         radial-gradient(720px 440px at 94% 0%,rgba(179,76,255,.20),transparent 60%),
+         radial-gradient(680px 420px at 50% 104%,rgba(56,225,255,.20),transparent 62%);
+  --panel:rgba(255,255,255,.58); --panel-2:rgba(255,255,255,.78);
+  --brd:rgba(24,32,64,.14); --hair:rgba(24,32,64,.09); --brd-strong:rgba(24,32,64,.3);
+  --ink:#131a30; --dim:#4b5573; --mute:#7c86a3;
+  --accent:#4f5dff; --accent-2:#a838ff; --accent-ink:#ffffff;
+  --grad:linear-gradient(96deg,#131a30 0%,#4f5dff 44%,#a838ff 96%);
+  --glow:0 1px 0 rgba(255,255,255,.85) inset,0 18px 40px -28px rgba(40,50,110,.55);
+  --shadow:0 24px 52px -36px rgba(30,40,90,.5);
+  --font-display:var(--sans); --font-body:var(--sans); --font-kicker:var(--mono);
+  --blur:18px; --grid-op:.3; --track:rgba(24,32,64,.13);
+  color-scheme:light;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   2 · BASE
+   ══════════════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:calc(var(--topbar) + 18px)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:15.5px;line-height:1.62;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:var(--mesh);opacity:1;
+}
+body::after{ /* hairline measurement grid */
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:var(--grid-op);
+  background-image:linear-gradient(to right,var(--hair) 1px,transparent 1px);
+  background-size:calc(100vw/12) 100%;
+  mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);
+}
+::selection{background:var(--accent);color:var(--accent-ink)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent;transition:border-color .2s,color .2s}
+a:hover{border-bottom-color:currentColor}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+h1,h2,h3,h4{margin:0;font-family:var(--font-display);font-weight:650;line-height:1.08;letter-spacing:-.02em}
+p{margin:0 0 1em}
+hr{border:0;border-top:1px solid var(--hair);margin:26px 0}
+code,kbd,pre,samp{font-family:var(--mono);font-size:.9em}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:.94em}
+th,td{border-bottom:1px solid var(--hair);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-family:var(--font-kicker);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:600}
+blockquote{margin:16px 0;padding:12px 16px;border-left:2px solid var(--accent);background:var(--panel);border-radius:0 var(--r-md) var(--r-md) 0;color:var(--dim)}
+img{max-width:100%}
+
+/* ══════════════════════════════════════════════════════════════
+   3 · TYPE UTILITIES
+   ══════════════════════════════════════════════════════════════ */
+.kicker{
+  font-family:var(--font-kicker);font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--accent);margin:0 0 12px;display:flex;align-items:center;gap:9px;font-weight:600;
+}
+.kicker::before{content:"";width:22px;height:1px;background:currentColor;opacity:.7;flex:none}
+.kicker.light{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.display-xl{
+  font-family:var(--font-display);font-weight:700;letter-spacing:-.035em;line-height:.94;
+  font-size:clamp(38px,7.4vw,80px);
+  background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-text-fill-color:transparent;
+}
+.display-lg{font-size:clamp(26px,3.6vw,40px);letter-spacing:-.03em}
+.display-sm{font-size:clamp(21px,2.5vw,28px);letter-spacing:-.022em}
+.lede{font-size:1.06em;color:var(--dim);max-width:64ch}
+.muted{color:var(--mute)}
+.mono{font-family:var(--mono)}
+.micro{font-family:var(--font-kicker);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.gradient-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+
+/* ══════════════════════════════════════════════════════════════
+   4 · CHROME — top bar
+   ══════════════════════════════════════════════════════════════ */
+.topbar{
+  position:sticky;top:0;z-index:60;height:var(--topbar);
+  display:flex;align-items:center;gap:14px;padding:0 clamp(12px,2.4vw,26px);
+  background:color-mix(in srgb,var(--bg) 78%,transparent);
+  backdrop-filter:blur(var(--blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--blur)) saturate(140%);
+  border-bottom:1px solid var(--hair);
+}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.brand-mark{
+  width:26px;height:26px;border-radius:7px;flex:none;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  box-shadow:var(--glow);position:relative;
+}
+.brand-mark::after{content:"";position:absolute;inset:7px;border-radius:2px;border:1.5px solid var(--accent-ink);opacity:.85}
+.brand-name{font-family:var(--font-kicker);font-size:12px;letter-spacing:.2em;font-weight:700}
+.brand-sub{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.16em;color:var(--mute);display:block;margin-top:-2px}
+.navsec{display:flex;gap:2px;margin-left:6px;overflow:auto hidden;scrollbar-width:none;flex:1 1 auto}
+.navsec::-webkit-scrollbar{display:none}
+.navsec button{
+  font-family:var(--font-kicker);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--mute);padding:7px 10px;border-radius:var(--r-sm);white-space:nowrap;transition:color .2s,background .2s;
+}
+.navsec button:hover{color:var(--ink);background:var(--panel)}
+.navsec button[aria-current="true"]{color:var(--accent);background:var(--panel)}
+.tools{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+.switcher{display:flex;gap:3px;padding:3px;border:1px solid var(--brd);border-radius:999px;background:var(--panel)}
+.swatch{
+  display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+  font-family:var(--font-kicker);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);
+  transition:color .2s,background .2s;
+}
+.swatch i{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.25) inset}
+.swatch[data-set="lab"] i{background:linear-gradient(135deg,#38e1ff,#a97bff)}
+.swatch[data-set="editorial"] i{background:linear-gradient(135deg,#b4552d,#2f6f5e)}
+.swatch[data-set="terminal"] i{background:linear-gradient(135deg,#39ff9b,#c9ff4f)}
+.swatch[data-set="aurora"] i{background:linear-gradient(135deg,#4f5dff,#a838ff)}
+.swatch:hover{color:var(--ink)}
+.swatch[aria-pressed="true"]{color:var(--accent-ink);background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+.swatch[aria-pressed="true"] i{box-shadow:none}
+.iconbtn{
+  display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--brd);border-radius:999px;
+  background:var(--panel);font-family:var(--font-kicker);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);transition:color .2s,border-color .2s,background .2s,transform .2s;
+}
+.iconbtn:hover{color:var(--ink);border-color:var(--brd-strong);transform:translateY(-1px)}
+.iconbtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+.iconbtn svg{width:13px;height:13px;flex:none}
+.burger{display:none}
+
+/* ══════════════════════════════════════════════════════════════
+   5 · LAYOUT — rail + measure column
+   ══════════════════════════════════════════════════════════════ */
+.shell{
+  position:relative;z-index:1;display:grid;gap:var(--gap);
+  grid-template-columns:var(--rail) minmax(0,1fr);
+  max-width:calc(var(--rail) + var(--measure) + var(--gap)*2);
+  margin:0 auto;padding:var(--gap) clamp(12px,2.4vw,26px) 90px;
+  transition:max-width var(--dur) var(--ease);
+}
+html[data-wide="1"] .shell{max-width:calc(var(--rail) + var(--measure-wide) + var(--gap)*2)}
+html[data-rail="0"] .shell{grid-template-columns:minmax(0,1fr)}
+html[data-rail="0"] .rail{display:none}
+.measure{min-width:0;max-width:100%}
+
+.rail{position:sticky;top:calc(var(--topbar) + var(--gap));align-self:start;max-height:calc(100vh - var(--topbar) - var(--gap)*2);overflow:auto;scrollbar-width:thin}
+.rail-group{margin-bottom:20px}
+.rail-title{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);margin:0 0 8px;padding-left:11px}
+.rail-list{list-style:none;margin:0;padding:0;border-left:1px solid var(--hair)}
+.rail-list li{position:relative}
+.rail-list button,.rail-list a{
+  display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;
+  font-size:13px;color:var(--dim);border-left:1.5px solid transparent;margin-left:-1px;
+  transition:color .2s,border-color .2s,background .2s;
+}
+.rail-list button:hover,.rail-list a:hover{color:var(--ink);background:var(--panel)}
+.rail-list .on{color:var(--accent);border-left-color:var(--accent);background:var(--panel)}
+.rail-num{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.1em;color:var(--mute);flex:none;width:16px}
+.rail-ico{width:14px;height:14px;flex:none;opacity:.75}
+.rail-foot{border-top:1px solid var(--hair);padding-top:12px;display:grid;gap:7px}
+.rail-foot .iconbtn{justify-content:flex-start;width:100%;border-radius:var(--r-sm)}
+
+/* ══════════════════════════════════════════════════════════════
+   6 · PANELS / CARDS
+   ══════════════════════════════════════════════════════════════ */
+.panel{
+  background:var(--panel);border:1px solid var(--brd);border-radius:var(--r-lg);
+  backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));
+  box-shadow:var(--shadow);
+}
+.panel-pad{padding:clamp(16px,2.2vw,24px)}
+.hair-top{border-top:1px solid var(--hair)}
+.tag{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;
+  border:1px solid var(--brd);background:var(--panel);
+  font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);
+}
+.tag.live{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.tag.warn{color:var(--accent-2);border-color:color-mix(in srgb,var(--accent-2) 45%,transparent)}
+
+/* ══════════════════════════════════════════════════════════════
+   7 · HERO
+   ══════════════════════════════════════════════════════════════ */
+.hero{position:relative;overflow:hidden;border-radius:var(--r-lg);border:1px solid var(--brd);margin-bottom:var(--gap)}
+#field{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:.9}
+.hero-in{position:relative;padding:clamp(26px,5vw,58px) clamp(18px,3.4vw,44px) clamp(22px,3vw,34px)}
+.hero h1{margin:0 0 16px}
+.hero .lede{margin-bottom:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0;list-style:none}
+.chip{
+  display:flex;flex-direction:column;gap:2px;padding:9px 14px;border-radius:var(--r-md);
+  border:1px solid var(--brd);background:var(--panel);backdrop-filter:blur(var(--blur));
+  min-width:104px;transition:transform .25s var(--ease),border-color .25s;
+}
+.chip:hover{transform:translateY(-2px);border-color:var(--brd-strong)}
+.chip b{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.chip span{font-family:var(--font-kicker);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.hero-actions{display:flex;flex-wrap:wrap;gap:9px}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
+  border:1px solid var(--brd);background:var(--panel);color:var(--ink);
+  font-family:var(--font-kicker);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+  transition:transform .2s var(--ease),border-color .2s,background .2s,box-shadow .2s;
+}
+.btn:hover{transform:translateY(-1px);border-color:var(--brd-strong)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-ink);border-color:transparent;box-shadow:var(--glow)}
+.btn svg{width:13px;height:13px}
+.hero-note{position:absolute;right:14px;bottom:12px;font-family:var(--font-kicker);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+
+/* ══════════════════════════════════════════════════════════════
+   8 · SECTIONS
+   ══════════════════════════════════════════════════════════════ */
+.section{padding:clamp(30px,5vw,58px) 0;border-top:1px solid var(--hair)}
+.section:first-of-type{border-top:0}
+.sec-head{display:grid;gap:10px;margin-bottom:22px}
+.sec-num{
+  position:absolute;font-family:var(--font-kicker);font-size:11px;letter-spacing:.2em;color:var(--mute);
+}
+.sec-grid{display:grid;gap:var(--gap)}
+.viz{padding:clamp(14px,2vw,20px);position:relative;overflow:hidden}
+.viz-mount{min-width:0}
+.viz-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.viz-spacer{flex:1 1 auto}
+.caption{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mute);margin:12px 0 0;display:flex;gap:8px;align-items:flex-start}
+.caption svg{width:12px;height:12px;flex:none;margin-top:1px}
+
+/* reveal on scroll */
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+
+/* ── pipeline ─────────────────────────────────────────────────── */
+.pipe-svg{width:100%;height:auto;display:block;overflow:visible}
+.pipe-node circle{fill:var(--bg-2);stroke:var(--brd);stroke-width:1.5;transition:stroke .3s,fill .3s,r .3s}
+.pipe-node text{font-family:var(--font-kicker);font-size:9px;letter-spacing:.14em;fill:var(--mute);text-anchor:middle;transition:fill .3s}
+.pipe-node.done circle{stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 16%,var(--bg-2))}
+.pipe-node.done text{fill:var(--dim)}
+.pipe-node.active circle{stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 30%,var(--bg-2));filter:drop-shadow(0 0 10px color-mix(in srgb,var(--accent) 60%,transparent))}
+.pipe-node.active text{fill:var(--ink)}
+.pipe-link{stroke:var(--hair);stroke-width:1.5;fill:none}
+.pipe-flow{stroke:var(--accent);stroke-width:1.8;fill:none;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);transition:stroke-dashoffset .5s linear}
+.pipe-readout{display:grid;gap:6px;margin-top:14px;min-height:74px}
+.pipe-stage-name{font-family:var(--font-display);font-size:19px;font-weight:650;letter-spacing:-.02em}
+.pipe-stage-detail{color:var(--dim);font-size:14px;margin:0}
+.pipe-meter{height:3px;background:var(--track);border-radius:2px;overflow:hidden;margin-top:6px}
+.pipe-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .45s var(--ease)}
+
+/* ── sliders ──────────────────────────────────────────────────── */
+.sliders{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.slider label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:7px}
+.slider .lbl{font-family:var(--font-kicker);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--mute)}
+.slider output{font-family:var(--mono);font-size:15px;color:var(--accent);font-variant-numeric:tabular-nums}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;
+}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--track);border-radius:2px}
+input[type=range]::-moz-range-track{height:2px;background:var(--track);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;border-radius:50%;margin-top:-6px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent);
+  transition:box-shadow .2s;
+}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 22%,transparent)}
+.readouts{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-top:18px}
+.readout{padding:11px 13px;border:1px solid var(--hair);border-radius:var(--r-md);background:var(--panel)}
+.readout b{display:block;font-family:var(--mono);font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.readout span{font-family:var(--font-kicker);font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--mute)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:112px;margin-top:18px;padding-top:10px;border-top:1px solid var(--hair)}
+.bars i{
+  flex:1 1 0;min-width:3px;border-radius:2px 2px 0 0;
+  background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent-2) 70%,transparent));
+  height:0;transition:height .55s var(--ease);opacity:.85;
+}
+.bars i:hover{opacity:1}
+.notes{margin:16px 0 0;padding-left:18px;color:var(--dim);font-size:14px}
+.notes li{margin-bottom:5px}
+
+/* ── matrix ───────────────────────────────────────────────────── */
+.matrix{display:grid;gap:6px;grid-template-columns:minmax(96px,auto) repeat(auto-fit,minmax(58px,1fr))}
+.mx-h{font-family:var(--font-kicker);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);text-align:center;padding-bottom:4px}
+.mx-row-h{font-family:var(--font-kicker);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;padding-right:8px}
+.mx-cell{
+  position:relative;aspect-ratio:1/.72;border-radius:var(--r-sm);border:1px solid var(--hair);
+  background:var(--panel);display:grid;place-items:center;font-family:var(--mono);font-size:13px;color:var(--mute);
+  transition:transform .22s var(--ease),background .22s,border-color .22s,color .22s;
+}
+.mx-cell.has{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.mx-cell:hover,.mx-cell.hot{transform:scale(1.09);background:color-mix(in srgb,var(--accent) 26%,var(--panel));border-color:var(--accent);z-index:2}
+.mx-tip{
+  position:absolute;left:0;top:calc(100% + 8px);width:min(320px,72vw);z-index:9;
+  padding:11px 13px;border-radius:var(--r-md);border:1px solid var(--brd);background:var(--bg-2);
+  box-shadow:var(--shadow);font-size:12.5px;color:var(--dim);
+  opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .18s,transform .18s,visibility .18s;
+}
+.mx-wrap:hover .mx-tip,.mx-tip.show{opacity:1;visibility:visible;transform:none}
+.mx-tip ul{margin:6px 0 0;padding-left:16px}
+.mx-tip strong{color:var(--ink);display:block;font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;margin-bottom:4px}
+
+/* ── layers ───────────────────────────────────────────────────── */
+.layers{display:grid;gap:7px}
+.layer{
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;
+  padding:12px 14px;border:1px solid var(--hair);border-radius:var(--r-md);background:var(--panel);
+  cursor:pointer;transition:border-color .25s,background .25s,transform .25s var(--ease),opacity .25s;
+}
+.layer:hover,.layer.on{border-color:var(--accent);transform:translateX(4px)}
+.layers.dimmed .layer:not(.on){opacity:.42}
+.layer-i{font-family:var(--font-kicker);font-size:10px;color:var(--mute);letter-spacing:.1em}
+.layer-n{font-family:var(--font-display);font-size:15px;font-weight:600}
+.layer-f{font-family:var(--mono);font-size:11.5px;color:var(--accent)}
+.layer-d{grid-column:1/-1;color:var(--dim);font-size:13.5px;margin:2px 0 0;max-height:0;overflow:hidden;transition:max-height .35s var(--ease),margin .35s}
+.layer.on .layer-d{max-height:120px;margin-top:8px}
+
+/* ── dot grid ─────────────────────────────────────────────────── */
+.dots{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.dot{
+  width:15px;height:15px;border-radius:50%;border:1px solid var(--brd);background:var(--panel);
+  transform:scale(.2);opacity:0;transition:transform .5s var(--ease),opacity .5s,background .2s,box-shadow .2s;
+  position:relative;
+}
+.dots.in .dot{transform:none;opacity:1}
+.dot.lit{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;box-shadow:0 0 12px -2px color-mix(in srgb,var(--accent) 70%,transparent)}
+.dot:hover{transform:scale(1.5);z-index:3}
+.dot[data-tip]:hover::after{
+  content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);
+  white-space:nowrap;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--brd);
+  background:var(--bg-2);color:var(--ink);font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.1em;
+  box-shadow:var(--shadow);pointer-events:none;
+}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mute)}
+.legend i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+
+/* ── checklist ────────────────────────────────────────────────── */
+.checks{display:grid;gap:10px}
+.check{display:grid;grid-template-columns:auto 1fr;gap:13px;padding:14px;border:1px solid var(--hair);border-radius:var(--r-md);background:var(--panel);opacity:0;transform:translateY(10px);transition:opacity .5s var(--ease),transform .5s var(--ease),border-color .25s}
+.checks.in .check{opacity:1;transform:none}
+.check:hover{border-color:var(--brd-strong)}
+.check svg{width:20px;height:20px;flex:none;margin-top:1px}
+.check .ring{stroke:var(--brd);fill:none;stroke-width:1.5}
+.check .tick{stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .6s var(--ease) .2s}
+.checks.in .tick{stroke-dashoffset:0}
+.check h4{font-size:14.5px;margin-bottom:3px;font-family:var(--mono);letter-spacing:-.01em}
+.check p{margin:0;font-size:13.5px;color:var(--dim)}
+
+/* ══════════════════════════════════════════════════════════════
+   9 · PAGE VIEW + TEMPLATES
+   ══════════════════════════════════════════════════════════════ */
+.page-head{display:grid;gap:10px;margin-bottom:20px}
+.tpl-body>*:first-child{margin-top:0}
+.tpl-body>*:last-child{margin-bottom:0}
+.tpl-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--gap);align-items:start}
+.tpl-cols.three{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+.tpl-cols.figure{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.tpl-side{padding:16px}
+.tpl-side>:first-child{margin-top:0}.tpl-side>:last-child{margin-bottom:0}
+.tpl-figure{margin:0;padding:14px;overflow:auto}
+.tpl-figure figcaption{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-top:10px}
+.mono-block{margin:0;font-size:11.5px;line-height:1.55;color:var(--dim);white-space:pre;overflow-x:auto}
+.tpl-hero{position:relative;border-radius:var(--r-lg);overflow:hidden;border:1px solid var(--brd);background:var(--bg-3) center/cover no-repeat;min-height:220px;display:grid;align-items:end}
+.tpl-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.72))}
+.tpl-hero-in{position:relative;z-index:1;padding:26px}
+.on-media{color:#fff}
+.callout{padding:clamp(16px,2.4vw,26px);border:1px solid var(--brd);border-left:2px solid var(--accent);border-radius:var(--r-md);background:var(--panel)}
+.callout-h{font-size:20px;margin-bottom:8px}
+@media (max-width:760px){
+  .tpl-cols,.tpl-cols.three,.tpl-cols.figure{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10 · FOOTER
+   ══════════════════════════════════════════════════════════════ */
+footer.site{border-top:1px solid var(--hair);padding:34px 0 10px;margin-top:20px}
+.src-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.src-list li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;padding-bottom:8px;border-bottom:1px solid var(--hair);font-size:13.5px}
+.src-list em{display:block;color:var(--mute);font-style:normal;font-size:12px}
+
+/* ══════════════════════════════════════════════════════════════
+   11 · RESPONSIVE + MOTION
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width:1000px){
+  .shell{grid-template-columns:minmax(0,1fr);max-width:calc(var(--measure) + 40px)}
+  html[data-wide="1"] .shell{max-width:calc(var(--measure-wide) + 40px)}
+  .burger{display:inline-flex}
+  .rail{
+    position:fixed;inset:var(--topbar) 0 0;z-index:55;max-height:none;
+    background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(var(--blur));
+    border-right:1px solid var(--hair);padding:18px;transform:translateX(-102%);
+    transition:transform .3s var(--ease);
+  }
+  html[data-drawer="1"] .rail{transform:none;box-shadow:var(--shadow)}
+  .navsec{display:none}
+}
+@media (max-width:620px){
+  .brand-sub{display:none}
+  .swatch span{display:none}
+  .swatch{padding:6px 8px}
+  .chip{min-width:88px;padding:8px 11px}
+  .chip b{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+  .reveal{opacity:1;transform:none}
+  .check,.dot{opacity:1;transform:none}
+  .check .tick{stroke-dashoffset:0}
+}
+html[data-motion="reduced"] .reveal{opacity:1;transform:none}
+/* ══════════════════════════════════════════════════════════════
+   EDITOR-SPECIFIC LAYER (appended after the shared theme tokens)
+   ══════════════════════════════════════════════════════════════ */
+.pane{display:none}
+.pane.on{display:block}
+.form{display:grid;gap:14px}
+.grid2{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.field{display:grid;gap:6px}
+.field > span,.field > label{
+  font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);
+  display:flex;justify-content:space-between;gap:8px;align-items:baseline;
+}
+.field em{font-style:normal;color:var(--accent)}
+input[type=text],input[type=number],textarea,select{
+  width:100%;padding:9px 11px;border-radius:var(--r-sm);border:1px solid var(--brd);
+  background:var(--bg-2);color:var(--ink);font-family:var(--font-body);font-size:14px;
+  transition:border-color .2s,background .2s;
+}
+textarea{font-family:var(--mono);font-size:12.5px;line-height:1.6;resize:vertical;min-height:64px}
+select{appearance:none;-webkit-appearance:none;background-image:none;cursor:pointer}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);background:var(--bg-3)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+.rowcheck{display:flex;align-items:center;gap:9px;font-family:var(--font-kicker);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.hint{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.1em;color:var(--mute);text-transform:none}
+.tokens{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.tokens button{
+  padding:4px 9px;border-radius:999px;border:1px dashed var(--brd);background:var(--panel);
+  font-family:var(--mono);font-size:11px;color:var(--dim);transition:color .2s,border-color .2s,transform .2s;
+}
+.tokens button:hover{color:var(--accent);border-color:var(--accent);transform:translateY(-1px)}
+.rows{display:grid;gap:9px}
+.rowitem{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr) auto;gap:8px;align-items:start}
+.rowitem.two{grid-template-columns:minmax(90px,1fr) auto}
+.rowitem .kill{
+  padding:8px 10px;border:1px solid var(--brd);border-radius:var(--r-sm);color:var(--mute);font-family:var(--font-kicker);font-size:10px;
+  transition:color .2s,border-color .2s;
+}
+.rowitem .kill:hover{color:#ff6b6b;border-color:#ff6b6b}
+.msg{font-family:var(--font-kicker);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:8px 11px;border-radius:var(--r-sm);border:1px solid var(--brd)}
+.msg.ok{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.msg.err{color:#ff8a8a;border-color:rgba(255,120,120,.45);background:rgba(255,90,90,.08)}
+.msg.warn{color:var(--accent-2);border-color:color-mix(in srgb,var(--accent-2) 45%,transparent);background:color-mix(in srgb,var(--accent-2) 8%,transparent)}
+.preview{padding:clamp(14px,2vw,22px);overflow:auto}
+.preview h2,.preview h3{margin:.2em 0 .4em}
+.preview .tpl-cols{gap:14px}
+.preview .tpl-side{font-size:13.5px;color:var(--dim)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.statusbar{
+  position:sticky;bottom:0;z-index:40;margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  padding:11px 14px;border:1px solid var(--brd);border-radius:var(--r-md);
+  background:color-mix(in srgb,var(--bg-2) 88%,transparent);backdrop-filter:blur(var(--blur));
+}
+.statusbar .dotstate{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.statusbar .dotstate.dirty{background:var(--accent-2);box-shadow:0 0 10px var(--accent-2)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.kv b{font-family:var(--font-kicker);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:600;align-self:center}
+.issue{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 12px;border:1px solid var(--hair);border-radius:var(--r-sm);font-size:13px;color:var(--dim)}
+.issue i{font-family:var(--font-kicker);font-size:9px;letter-spacing:.14em;text-transform:uppercase;font-style:normal;padding:2px 7px;border-radius:999px;border:1px solid currentColor;height:fit-content}
+.issue.error i{color:#ff8a8a}
+.issue.warn i{color:var(--accent-2)}
+.issue.info i{color:var(--accent)}
+@media (max-width:640px){
+  .rowitem{grid-template-columns:minmax(0,1fr)}
+  .rowitem .kill{justify-self:start}
+}
+</style>
+</head>
+
+<body>
+
+<!-- ░░ inline icon sprite — no external assets ░░ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-spark"><path d="M12 3v6M12 15v6M3 12h6M15 12h6M6.5 6.5l3 3M14.5 14.5l3 3M17.5 6.5l-3 3M9.5 14.5l-3 3"/></g>
+    <g id="i-gamepad"><rect x="2.5" y="7.5" width="19" height="10" rx="4"/><path d="M7 10.5v4M5 12.5h4M16 11.5h.01M18.5 13.5h.01"/></g>
+    <g id="i-brain"><path d="M9 4.5a3 3 0 0 0-3 3 2.6 2.6 0 0 0-1 5A3 3 0 0 0 8 17.5a3 3 0 0 0 4 1.5V4.9A3 3 0 0 0 9 4.5Z"/><path d="M15 4.5a3 3 0 0 1 3 3 2.6 2.6 0 0 1 1 5 3 3 0 0 1-3 5 3 3 0 0 1-4 1.5"/></g>
+    <g id="i-code"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/></g>
+    <g id="i-bolt"><path d="M13.5 3 6 13.5h5L10.5 21 18 10.5h-5L13.5 3Z"/></g>
+    <g id="i-book"><path d="M4 5.5A2 2 0 0 1 6 3.5h5v17H6a2 2 0 0 0-2 2v-17ZM20 5.5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 1 2 2v-17Z"/></g>
+    <g id="i-info"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6h.01"/></g>
+    <g id="i-play"><path d="M7 4.8v14.4L19 12 7 4.8Z"/></g>
+    <g id="i-reset"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4.5V10h5.5"/></g>
+    <g id="i-width"><path d="M3 12h18M6 8l-4 4 4 4M18 8l4 4-4 4"/></g>
+    <g id="i-edit"><path d="M4 20h4L19 9a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5 4 20Z"/><path d="M14.5 6.5 17.5 9.5"/></g>
+    <g id="i-upload"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></g>
+    <g id="i-download"><path d="M12 4v12M7.5 11.5 12 16l4.5-4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></g>
+    <g id="i-alert"><path d="M12 4.5 21 19.5H3L12 4.5Z"/><path d="M12 10v4M12 16.6h.01"/></g>
+    <g id="i-check"><circle class="ring" cx="12" cy="12" r="9"/><path class="tick" d="m8 12.3 2.7 2.7L16.2 9.5"/></g>
+    <g id="i-menu"><path d="M4 7h16M4 12h16M4 17h16"/></g>
+    <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+    <g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></g>
+    <g id="i-arrow"><path d="M19 12H5M11 6l-6 6 6 6"/></g>
+    <g id="i-up"><path d="M12 19V5M6 11l6-6 6 6"/></g>
+    <g id="i-down"><path d="M12 5v14M6 13l6 6 6-6"/></g>
+    <g id="i-layers"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></g>
+    <g id="i-grid"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></g>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <button class="iconbtn burger" id="burger" aria-label="Toggle editor menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><use href="#i-menu"/></svg>
+  </button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span>
+      <span class="brand-name">LAB//EDITOR</span>
+      <span class="brand-sub">content.json workbench</span>
+    </span>
+  </div>
+  <nav class="navsec" id="paneNav" aria-label="Editor panes">
+    <button data-pane="page" aria-current="true">Page</button>
+    <button data-pane="template">Templates</button>
+    <button data-pane="section">Sections</button>
+    <button data-pane="site">Site</button>
+    <button data-pane="sources">Sources</button>
+    <button data-pane="check">Validate</button>
+  </nav>
+  <div class="tools">
+    <div class="switcher" role="group" aria-label="Visual template preview">
+      <button class="swatch" data-set="lab" aria-pressed="true"><i></i><span>Lab</span></button>
+      <button class="swatch" data-set="editorial" aria-pressed="false"><i></i><span>Editorial</span></button>
+      <button class="swatch" data-set="terminal" aria-pressed="false"><i></i><span>Terminal</span></button>
+      <button class="swatch" data-set="aurora" aria-pressed="false"><i></i><span>Aurora</span></button>
+    </div>
+    <button class="iconbtn" id="widthBtn" aria-pressed="false" title="Extend editing width">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-width"/></svg><span>Width</span>
+    </button>
+    <a class="iconbtn" href="index.html" title="Open the notebook">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg><span>View site</span>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ░░ rail: entity pickers ░░ -->
+  <aside class="rail" id="rail" aria-label="Content navigation">
+    <div class="rail-group" data-for="page section">
+      <p class="rail-title">Pages</p>
+      <ul class="rail-list" id="railPages"></ul>
+      <div class="toolbar" style="margin-top:9px;padding-left:11px">
+        <button class="iconbtn" id="addPage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>New page</span></button>
+      </div>
+    </div>
+    <div class="rail-group" data-for="template">
+      <p class="rail-title">Page templates</p>
+      <ul class="rail-list" id="railTemplates"></ul>
+      <div class="toolbar" style="margin-top:9px;padding-left:11px">
+        <button class="iconbtn" id="addTemplate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>New template</span></button>
+      </div>
+    </div>
+    <div class="rail-group" data-for="section">
+      <p class="rail-title">Notebook sections</p>
+      <ul class="rail-list" id="railSections"></ul>
+      <div class="toolbar" style="margin-top:9px;padding-left:11px">
+        <button class="iconbtn" id="addSection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>New section</span></button>
+      </div>
+    </div>
+    <div class="rail-foot">
+      <label class="iconbtn" for="fileIn" title="Import a content.json from disk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-upload"/></svg><span>Import JSON</span>
+      </label>
+      <input id="fileIn" type="file" accept="application/json,.json" hidden />
+      <button class="iconbtn" id="resetAll" title="Discard local edits and reload the shipped file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-reset"/></svg><span>Reset to shipped</span>
+      </button>
+      <p class="micro" id="srcBadge" style="margin:4px 0 0">source: …</p>
+    </div>
+  </aside>
+
+  <main class="measure">
+    <!-- ░░ PAGE PANE ░░ -->
+    <section class="pane on" id="pane-page">
+      <div class="sec-head">
+        <p class="kicker">CONTENT · PAGES</p>
+        <h2 class="display-lg gradient-text" id="pgHeading">Edit a page</h2>
+        <p class="lede">Markdown in, HTML out. The preview below uses the same renderer and the same templates as the live site.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="form">
+          <div class="grid2">
+            <div class="field"><span>Page id</span><input type="number" id="f-id" /></div>
+            <div class="field"><span>Title</span><input type="text" id="f-title" placeholder="Page title" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><span>Template</span><select id="f-template"></select></div>
+            <div class="field"><span>Side-menu icon</span><select id="f-icon"></select></div>
+          </div>
+          <div class="field"><span>Kicker <em class="hint">optional token {{kicker}}</em></span><input type="text" id="f-kicker" placeholder="ENTRY" /></div>
+          <div class="field"><span>Lede <em class="hint">optional token {{lede}}</em></span><textarea id="f-lede" rows="2" placeholder="One-sentence summary shown under the heading."></textarea></div>
+          <div class="field"><span>Content <em class="hint">markdown → {{content}}</em></span><textarea id="f-content" rows="16" placeholder="Write plain markdown…"></textarea></div>
+          <div class="field">
+            <span>Extra data <em class="hint" id="extraHint"></em></span>
+            <div class="rows" id="f-extra"></div>
+            <div class="toolbar"><button class="iconbtn" id="addExtra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>Add field</span></button></div>
+          </div>
+          <div class="toolbar">
+            <button class="iconbtn" id="pgUp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-up"/></svg><span>Move up</span></button>
+            <button class="iconbtn" id="pgDown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-down"/></svg><span>Move down</span></button>
+            <button class="iconbtn" id="pgDup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span>Duplicate</span></button>
+            <span class="viz-spacer"></span>
+            <button class="iconbtn" id="pgDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-alert"/></svg><span>Delete page</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="sec-head" style="margin-top:26px">
+        <p class="kicker">PREVIEW · RENDERED THROUGH THE TEMPLATE</p>
+      </div>
+      <div class="panel preview" id="pvPage"></div>
+    </section>
+
+    <!-- ░░ TEMPLATE PANE ░░ -->
+    <section class="pane" id="pane-template">
+      <div class="sec-head">
+        <p class="kicker">CONTENT · PAGE TEMPLATES</p>
+        <h2 class="display-lg gradient-text">Design a page template</h2>
+        <p class="lede">A template is one string with holes. Double braces run markdown through the renderer; triple braces insert raw markup or URLs untouched.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="form">
+          <div class="grid2">
+            <div class="field"><span>Template id <em class="hint">slug, referenced by pages</em></span><input type="text" id="t-id" placeholder="my-layout" /></div>
+            <div class="field"><span>Name</span><input type="text" id="t-name" placeholder="My layout" /></div>
+          </div>
+          <div class="field"><span>Description</span><input type="text" id="t-desc" placeholder="What this layout is for" /></div>
+          <div class="field">
+            <span>Structure <em class="hint">{{token}} = markdown · {{{token}}} = raw</em></span>
+            <div class="tokens" id="t-palette"></div>
+            <textarea id="t-structure" rows="10" spellcheck="false"></textarea>
+            <div class="msg ok" id="t-msg">ready</div>
+          </div>
+          <div class="field">
+            <span>Default extra data <em class="hint">keys offered to every page using this template</em></span>
+            <div class="rows" id="t-extra"></div>
+            <div class="toolbar"><button class="iconbtn" id="tAddKey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>Add key</span></button></div>
+          </div>
+          <div class="toolbar">
+            <button class="iconbtn" id="tDup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span>Duplicate</span></button>
+            <button class="iconbtn" id="tRestore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-reset"/></svg><span>Restore built-ins</span></button>
+            <span class="viz-spacer"></span>
+            <button class="iconbtn" id="tDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-alert"/></svg><span>Delete template</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="sec-head" style="margin-top:26px">
+        <p class="kicker">PREVIEW · SAMPLE DATA</p>
+      </div>
+      <div class="panel preview" id="pvTemplate"></div>
+    </section>
+
+    <!-- ░░ SECTION PANE ░░ -->
+    <section class="pane" id="pane-section">
+      <div class="sec-head">
+        <p class="kicker">CONTENT · NOTEBOOK SECTIONS</p>
+        <h2 class="display-lg gradient-text">The numbered sections</h2>
+        <p class="lede">Each section is a kicker, a heading, a lede and one interactive visualisation. Headline fields are form controls; the visualisation payload is validated JSON.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="form">
+          <div class="grid2">
+            <div class="field"><span>Number</span><input type="text" id="s-num" placeholder="07" /></div>
+            <div class="field"><span>Anchor id <em class="hint">lowercase, no spaces</em></span><input type="text" id="s-id" placeholder="my-section" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><span>Kicker</span><input type="text" id="s-kicker" placeholder="WORKFLOW" /></div>
+            <div class="field"><span>Visualisation</span><select id="s-viz"></select></div>
+          </div>
+          <div class="field"><span>Heading</span><input type="text" id="s-heading" /></div>
+          <div class="field"><span>Lede</span><textarea id="s-lede" rows="3"></textarea></div>
+          <div class="field"><span>Caption <em class="hint">shown under the diagram</em></span><input type="text" id="s-caption" /></div>
+          <label class="rowcheck"><input type="checkbox" id="s-schematic" /> values are illustrative (labelled schematic)</label>
+          <div class="field">
+            <span>Visualisation data <em class="hint">JSON — stages / controls / items / checks</em></span>
+            <textarea id="s-payload" rows="14" spellcheck="false"></textarea>
+            <div class="msg ok" id="s-msg">valid json</div>
+          </div>
+          <div class="toolbar">
+            <button class="iconbtn" id="sUp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-up"/></svg><span>Move up</span></button>
+            <button class="iconbtn" id="sDown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-down"/></svg><span>Move down</span></button>
+            <span class="viz-spacer"></span>
+            <button class="iconbtn" id="sDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-alert"/></svg><span>Delete section</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="sec-head" style="margin-top:26px">
+        <p class="kicker">REFERENCE · AVAILABLE VISUALISATIONS</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="kv" id="vizRef"></div>
+      </div>
+    </section>
+
+    <!-- ░░ SITE PANE ░░ -->
+    <section class="pane" id="pane-site">
+      <div class="sec-head">
+        <p class="kicker">CONTENT · SITE META</p>
+        <h2 class="display-lg gradient-text">Brand, hero and footer</h2>
+        <p class="lede">These strings drive the top bar, the hero headline, the stat chips’ caption and the footer note.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="form">
+          <div class="field"><span>Document title</span><input type="text" id="site-title" /></div>
+          <div class="grid2">
+            <div class="field"><span>Brand mark</span><input type="text" id="site-brand" /></div>
+            <div class="field"><span>Hero kicker</span><input type="text" id="site-kicker" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><span>Headline line 1</span><input type="text" id="site-h1" /></div>
+            <div class="field"><span>Headline line 2</span><input type="text" id="site-h2" /></div>
+          </div>
+          <div class="field"><span>Tagline</span><textarea id="site-tagline" rows="3"></textarea></div>
+          <div class="field"><span>Footer note</span><textarea id="site-footer" rows="3"></textarea></div>
+          <div class="field"><span>Default theme <em class="hint">used before any switch</em></span><select id="site-theme"></select></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ░░ SOURCES PANE ░░ -->
+    <section class="pane" id="pane-sources">
+      <div class="sec-head">
+        <p class="kicker">CONTENT · SOURCES</p>
+        <h2 class="display-lg gradient-text">Citations shown in the footer</h2>
+        <p class="lede">Every measured value on the site is computed from this JSON; these entries back the browser features and data files actually used.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="rows" id="srcRows"></div>
+        <div class="toolbar" style="margin-top:12px">
+          <button class="iconbtn" id="srcAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-plus"/></svg><span>Add source</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ░░ VALIDATE PANE ░░ -->
+    <section class="pane" id="pane-check">
+      <div class="sec-head">
+        <p class="kicker">QUALITY GATE</p>
+        <h2 class="display-lg gradient-text">Validation report</h2>
+        <p class="lede">Run before exporting. Nothing here blocks the export — it just tells you what the rendered site will look like.</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="toolbar" style="margin-bottom:14px">
+          <button class="btn primary" id="runCheck">Re-run checks</button>
+          <span class="viz-spacer"></span>
+          <span class="tag live" id="checkCount">—</span>
+        </div>
+        <div class="rows" id="checkList"></div>
+      </div>
+      <div class="sec-head" style="margin-top:26px">
+        <p class="kicker">DOCUMENT SHAPE</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="kv" id="shapeKv"></div>
+      </div>
+    </section>
+
+    <!-- ░░ STATUS BAR ░░ -->
+    <div class="statusbar">
+      <span class="dotstate" id="dirtyDot"></span>
+      <span class="micro" id="dirtyText">saved to browser storage</span>
+      <span class="viz-spacer"></span>
+      <button class="iconbtn" id="saveLocal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg><span>Save locally</span></button>
+      <button class="iconbtn" id="copyJson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span>Copy JSON</span></button>
+      <button class="iconbtn" id="exportJson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-download"/></svg><span>Export content.json</span></button>
+    </div>
+    <p class="caption" style="margin-top:14px">
+      <span>Opening this file straight from disk cannot fetch a sibling <code>content.json</code>, so the editor falls back to its embedded copy. Export the JSON, drop it next to <code>index.html</code>, and both pages read the real file again.</span>
+    </p>
+  </main>
+</div>
+
+<script id="fallbackContent" type="application/json">
+{
+  "version": 2,
+  "format": "ai-lab-notebook/content@2",
+  "title": "AI Experiments — Interactive Lab Notebook",
+  "site": {
+    "brand": "LAB//NOTEBOOK",
+    "kicker": "INTERACTIVE NOTEBOOK · CONTENT FROM ONE JSON FILE",
+    "headline": [
+      "Prompt in,",
+      "page out."
+    ],
+    "tagline": "A dark, precise reading surface for a growing pile of single-file AI experiments — with the content held in one editable JSON document.",
+    "footerNote": "Self-contained HTML. No build step, no CDN, no tracking. Template choice, width and any edits stay in your browser."
+  },
+  "theme": {
+    "default": "lab",
+    "options": [
+      "lab",
+      "editorial",
+      "terminal",
+      "aurora"
+    ]
+  },
+  "templates": [
+    {
+      "id": "default",
+      "name": "Default",
+      "description": "Title + markdown body. The plain fallback used when nothing else fits.",
+      "structure": "\u003ch2 class=\"tpl-h\">{{title}}\u003c/h2>\n\u003cdiv class=\"tpl-body\">{{content}}\u003c/div>"
+    },
+    {
+      "id": "notebook",
+      "name": "Notebook entry",
+      "description": "Kicker label, display heading, lede paragraph, then the body. Matches the lab-notebook sections.",
+      "structure": "\u003cp class=\"kicker\">{{kicker}}\u003c/p>\n\u003ch2 class=\"display-sm\">{{title}}\u003c/h2>\n\u003cp class=\"lede\">{{lede}}\u003c/p>\n\u003cdiv class=\"panel tpl-body\">{{content}}\u003c/div>",
+      "extraData": {
+        "kicker": "ENTRY",
+        "lede": ""
+      }
+    },
+    {
+      "id": "two-column",
+      "name": "Two columns",
+      "description": "Wide body with a narrow side column.",
+      "structure": "\u003cdiv class=\"tpl-cols\">\u003cdiv class=\"tpl-main\">{{content}}\u003c/div>\u003caside class=\"tpl-side panel\">{{columnOne}}\u003c/aside>\u003c/div>",
+      "extraData": {
+        "columnOne": "Side note."
+      }
+    },
+    {
+      "id": "three-column",
+      "name": "Three columns",
+      "description": "Narrow / wide / narrow.",
+      "structure": "\u003cdiv class=\"tpl-cols three\">\u003cdiv class=\"tpl-side panel\">{{columnOne}}\u003c/div>\u003cdiv class=\"tpl-main\">{{content}}\u003c/div>\u003cdiv class=\"tpl-side panel\">{{columnTwo}}\u003c/div>\u003c/div>",
+      "extraData": {
+        "columnOne": "",
+        "columnTwo": ""
+      }
+    },
+    {
+      "id": "sidebar",
+      "name": "Sidebar layout",
+      "description": "Body plus a persistent sidebar (index, caveats, links).",
+      "structure": "\u003cdiv class=\"tpl-cols\">\u003cdiv class=\"tpl-main\">{{content}}\u003c/div>\u003caside class=\"tpl-side panel\">{{sidebar}}\u003c/aside>\u003c/div>",
+      "extraData": {
+        "sidebar": ""
+      }
+    },
+    {
+      "id": "hero-banner",
+      "name": "Hero banner",
+      "description": "Full-bleed banner image with title and subtitle over it. Triple braces pass raw HTML/URL through untouched.",
+      "structure": "\u003cdiv class=\"tpl-hero\" style=\"background-image:url('{{{heroImage}}}')\">\u003cdiv class=\"tpl-hero-in\">\u003cp class=\"kicker light\">{{subtitle}}\u003c/p>\u003ch2 class=\"display-sm on-media\">{{title}}\u003c/h2>\u003cdiv class=\"tpl-body on-media\">{{content}}\u003c/div>\u003c/div>\u003c/div>",
+      "extraData": {
+        "subtitle": "BANNER",
+        "heroImage": ""
+      }
+    },
+    {
+      "id": "figure-split",
+      "name": "Figure split",
+      "description": "Text next to an optional figure. Empty figureUrl hides the figure slot.",
+      "structure": "\u003cdiv class=\"tpl-cols figure\">\u003cdiv class=\"tpl-main\">{{content}}\u003c/div>\u003cfigure class=\"tpl-figure panel\">{{{figureHtml}}}\u003cfigcaption>{{caption}}\u003c/figcaption>\u003c/figure>\u003c/div>",
+      "extraData": {
+        "figureHtml": "",
+        "caption": "Schematic — illustrative only."
+      }
+    },
+    {
+      "id": "callout",
+      "name": "Callout card",
+      "description": "Single emphasised block for one idea, warning or citation.",
+      "structure": "\u003cdiv class=\"callout\">\u003cp class=\"kicker\">{{kicker}}\u003c/p>\u003ch3 class=\"callout-h\">{{title}}\u003c/h3>\u003cdiv class=\"tpl-body\">{{content}}\u003c/div>\u003c/div>",
+      "extraData": {
+        "kicker": "NOTE"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "pipeline",
+      "num": "01",
+      "kicker": "WORKFLOW",
+      "heading": "From prompt to published page",
+      "lede": "Six steps, repeated until the thing stops breaking. Press play to walk the pipeline; each stage shows what actually happened on a typical session.",
+      "viz": "pipeline",
+      "schematic": true,
+      "caption": "Schematic — stage order is real, the per-stage timings are illustrative.",
+      "stages": [
+        {
+          "name": "Intent",
+          "detail": "Write one sentence about the outcome. No stack, no file layout.",
+          "tag": "prompt"
+        },
+        {
+          "name": "Generate",
+          "detail": "Ask for a complete single-file artifact. Self-contained beats tidy.",
+          "tag": "model"
+        },
+        {
+          "name": "Run",
+          "detail": "Open the file locally. Most failures appear in the first five seconds.",
+          "tag": "local"
+        },
+        {
+          "name": "Report",
+          "detail": "Paste the console error verbatim. Do not paraphrase it.",
+          "tag": "loop"
+        },
+        {
+          "name": "Shrink",
+          "detail": "Request the smallest diff that fixes it. Big rewrites lose working parts.",
+          "tag": "loop"
+        },
+        {
+          "name": "Publish",
+          "detail": "Commit, push to Pages, re-check offline. Done.",
+          "tag": "ship"
+        }
+      ]
+    },
+    {
+      "id": "economics",
+      "num": "02",
+      "kicker": "ITERATION ECONOMICS",
+      "heading": "Where the effort actually goes",
+      "lede": "Drag the sliders. The readouts recompute instantly from a deliberately simple model — useful for intuition, useless for forecasting.",
+      "viz": "sliders",
+      "schematic": true,
+      "caption": "Schematic — a toy model, not a measurement. Nothing here is cited because nothing here is measured.",
+      "controls": [
+        {
+          "id": "iterations",
+          "label": "Iteration rounds",
+          "min": 1,
+          "max": 40,
+          "value": 14,
+          "unit": "rounds"
+        },
+        {
+          "id": "tokens",
+          "label": "Tokens reviewed per round",
+          "min": 200,
+          "max": 8000,
+          "step": 100,
+          "value": 1800,
+          "unit": "tok"
+        },
+        {
+          "id": "defects",
+          "label": "Defects found per round",
+          "min": 0,
+          "max": 6,
+          "value": 2,
+          "unit": "bugs"
+        }
+      ],
+      "notes": [
+        "Review cost grows linearly with rounds; defect count usually decays geometrically.",
+        "The interesting failure is a rewrite that silently drops a feature that already worked.",
+        "Rounds beyond ~25 mostly buy regressions, not progress."
+      ]
+    },
+    {
+      "id": "coverage",
+      "num": "03",
+      "kicker": "COVERAGE MAP",
+      "heading": "Which tool made which kind of thing",
+      "lede": "Counted directly from the links in this JSON — hover any cell to see the artifacts behind it. This grid is measured, not guessed.",
+      "viz": "matrix",
+      "schematic": false,
+      "caption": "Measured — cells are counted from the markdown links stored in content.json pages.",
+      "kinds": [
+        "game",
+        "tool",
+        "audio",
+        "xr",
+        "graphics"
+      ]
+    },
+    {
+      "id": "layers",
+      "num": "04",
+      "kicker": "ARCHITECTURE",
+      "heading": "Five layers, one file of content",
+      "lede": "Hover or tap a layer to isolate it. Every layer below the top one could be swapped without touching the others.",
+      "viz": "layers",
+      "schematic": true,
+      "caption": "Schematic diagram — the file names and data flow are real; the proportions are not.",
+      "items": [
+        {
+          "name": "Theme layer",
+          "file": "data-theme on \u003chtml>",
+          "detail": "Four palettes as CSS custom properties. Switching a template is one attribute change, so nothing repaints twice."
+        },
+        {
+          "name": "Shell",
+          "file": "index.html",
+          "detail": "Sticky bar, side menu, hero particle field, section scaffolding, reveal-on-scroll observer."
+        },
+        {
+          "name": "Template engine",
+          "file": "renderTemplate()",
+          "detail": "Replaces {{{raw}}} tokens first, then {{markdown}} tokens. Twelve lines of JavaScript, no dependencies."
+        },
+        {
+          "name": "Markdown",
+          "file": "md()",
+          "detail": "A minimal in-file renderer: headings, lists, tables, code, quotes, links, emphasis. Replaces the old CDN dependency."
+        },
+        {
+          "name": "Content",
+          "file": "content.json",
+          "detail": "Site metadata, numbered sections, page templates, pages, sources. The only file you need to edit."
+        }
+      ]
+    },
+    {
+      "id": "ledger",
+      "num": "05",
+      "kicker": "LEDGER",
+      "heading": "Everything this notebook points at",
+      "lede": "One dot per linked artifact, grouped by the page that cites it. Hover a dot for its label; click to jump to the page.",
+      "viz": "dotgrid",
+      "schematic": false,
+      "caption": "Measured — dots are generated from the links found in content.json at load time."
+    },
+    {
+      "id": "standards",
+      "num": "06",
+      "kicker": "PLATFORM NOTES",
+      "heading": "Motion, storage and the offline rule",
+      "lede": "Three browser features carry most of the weight here. All three have well-defined behaviour, which is why they are safe to build on.",
+      "viz": "checklist",
+      "schematic": false,
+      "caption": "Real behaviour — each item links to the specification or reference it relies on.",
+      "checks": [
+        {
+          "label": "prefers-reduced-motion",
+          "text": "Particle field freezes, transitions collapse to zero, scroll reveals resolve immediately. Checked in JS as well as CSS, because canvas animation is invisible to a media query.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion"
+        },
+        {
+          "label": "IntersectionObserver",
+          "text": "Charts, bars and dot grids animate once when they enter the viewport, then stop observing. Cheaper than scroll listeners and it survives theme switches.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver"
+        },
+        {
+          "label": "localStorage",
+          "text": "Theme, width preference and your edited copy of content.json persist between visits. Opening index.html from disk cannot fetch a sibling JSON file, so the notebook ships with an embedded fallback copy.",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": 1,
+      "template": "notebook",
+      "icon": "spark",
+      "title": "Welcome to the lab notebook",
+      "kicker": "READ ME FIRST",
+      "lede": "What this site is, how it is wired, and where the content actually lives.",
+      "content": "This page is rendered from **one JSON file** (`content.json`) through a small template engine that runs entirely in your browser. There is no build step, no server requirement and no framework.\n\nThe whole thing is deliberately boring in the best way:\n\n- `content.json` holds the site text, the page list, the page templates and the source links.\n- `index.html` reads it, renders markdown, and paints it with whichever theme you pick.\n- `editor.html` edits the same JSON and can even let you invent new page templates.\n\nYour edits are kept in `localStorage`, so you can experiment freely. Use **Export** in the editor to write a clean `content.json` back to disk and replace the shipped one.\n\n> Everything numeric you see in the diagrams is either *measured* (counted straight out of this JSON) or explicitly labelled **schematic**. Nothing is invented and dressed up as data."
+    },
+    {
+      "id": 2,
+      "template": "default",
+      "icon": "gamepad",
+      "title": "Local AI experiments",
+      "content": "Experiments that run locally in the browser — no install, no account, no telemetry. Each link opens a single self-contained HTML file.\n\n[AI Shooter](https://Mythios-13.github.io/LocalTests/Shooter/outrun-shooter.html)\n\n[City Walker — GTA-like procedural city](https://Mythios-13.github.io/LocalTests/Walker/procedural-city-walker.html)\n\n[WhisperWood — relaxing exploration](https://Mythios-13.github.io/LocalTests/whisperwood/forest.html)\n\n[SketchBoard — just draw something](https://Mythios-13.github.io/LocalTests/SketchBoard/index.html)"
+    },
+    {
+      "id": 3,
+      "template": "default",
+      "icon": "brain",
+      "title": "OpenAI-built experiments",
+      "content": "Generated iteratively with OpenAI's free plan, reasoning mode enabled. The pattern that worked: describe the outcome, run it, report what broke, ask for the smallest fix, repeat.\n\n[Autoplayed Snake](https://Mythios-13.github.io/snake/snake.html)\n\n[Vector Game](https://Mythios-13.github.io/vectorgame/vector.html)\n\n[Mario-like with level editor](https://Mythios-13.github.io/mariolike/leveleditor.html)\n\n[WebXR Minecraft-like](https://Mythios-13.github.io/webXr/index.html)\n\n[Binaural audio](https://Mythios-13.github.io/Binaural/index.html)\n\n[Binaural audio V2 — mobile friendly](https://Mythios-13.github.io/Binaural/indexV2.html)"
+    },
+    {
+      "id": 4,
+      "template": "default",
+      "icon": "code",
+      "title": "Copilot-built experiments",
+      "content": "Generated iteratively with GitHub Copilot (free tier) inside VS Code. Inline completion suits small, local changes better than long prompts: put the function signature above, describe the body, accept, test."
+    },
+    {
+      "id": 5,
+      "template": "default",
+      "icon": "bolt",
+      "title": "Grok-built experiments",
+      "content": "Generated iteratively with Grok (SuperGrok plan). Long-form prompt generation turned out to be the sweet spot here.\n\n[Aurora Prompt Master](https://Mythios-13.github.io/GrokPromptGenerator/auroraLabV1.html)\n\n[Aurora Prompt Master V3](https://Mythios-13.github.io/GrokPromptGenerator/auroraLabV3_5.html)\n\n[Last Frame Saver](https://Mythios-13.github.io/LastFrameSaved/index.html)"
+    },
+    {
+      "id": 6,
+      "template": "figure-split",
+      "icon": "book",
+      "title": "Template reference",
+      "kicker": "REFERENCE",
+      "lede": "How a page template is written, and every token the engine understands.",
+      "caption": "Tokens are plain text inside double braces. Raw tokens use triple braces.",
+      "figureHtml": "\u003cpre class=\"mono-block\">{\n  \"id\": \"notebook\",\n  \"name\": \"Notebook entry\",\n  \"structure\":\n    \"&lt;p class=&quot;kicker&quot;&gt;{{kicker}}&lt;/p&gt;\\n\"\n    + \"&lt;h2&gt;{{title}}&lt;/h2&gt;\\n\"\n    + \"&lt;div&gt;{{content}}&lt;/div&gt;\",\n  \"extraData\": {\n    \"kicker\": \"ENTRY\",\n    \"lede\": \"\"\n  }\n}\u003c/pre>",
+      "content": "A template is just a string with holes in it. Two kinds of hole:\n\n| Token | Behaviour |\n| --- | --- |\n| `{{content}}` | Page body, parsed as markdown |\n| `{{title}}` | Page title, escaped |\n| `{{extraKey}}` | Value from the page's `extraData`, parsed as markdown |\n| `{{{rawToken}}}` | Value inserted verbatim — URLs, SVG, `\u003cpre>` blocks |\n\nSubstitution happens raw-first, then markdown-first, exactly as before. Unknown tokens render as empty strings rather than crashing the page, so a typo costs you a blank box instead of a dead site.\n\nWrite CSS classes into your structure (`panel`, `kicker`, `lede`, `tpl-cols`, `callout`) instead of hard-coded colours — then the template automatically works in all four themes."
+    },
+    {
+      "id": 7,
+      "template": "callout",
+      "icon": "info",
+      "title": "About the code",
+      "kicker": "PROVENANCE",
+      "content": "Every line here was produced iteratively with AI assistance — OpenAI free-plan reasoning and Copilot free in VS Code — reviewed by hand, then trimmed until the page still worked with the network unplugged.\n\nIf something reads oddly, it is probably a prompt that was never re-read afterwards. That is the honest failure mode of this workflow, and the reason the numbers in the diagrams carry labels."
+    }
+  ],
+  "sources": [
+    {
+      "label": "content.json (this notebook's data)",
+      "url": "content.json",
+      "note": "Primary source. Every measured number on this page is computed from it at runtime."
+    },
+    {
+      "label": "MDN — prefers-reduced-motion",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion",
+      "note": "Reference for the reduced-motion media feature."
+    },
+    {
+      "label": "MDN — IntersectionObserver",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver",
+      "note": "Reference for viewport-triggered animation."
+    },
+    {
+      "label": "MDN — Window: localStorage",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+      "note": "Reference for persistence of theme, width and edits."
+    },
+    {
+      "label": "MDN — File API",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/File",
+      "note": "Used by the editor to import a content.json you picked from disk."
+    }
+  ]
+}
+
+</script>
+<script>
+/* ══════════════════════════════════════════════════════════════
+   LAB//EDITOR — workbench for content.json
+   Shares its storage key with index.html, so saving here updates
+   the notebook immediately. Vanilla JS, zero dependencies.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+'use strict';
+
+var KEY = { theme:'ailab.theme', wide:'ailab.wide', rail:'ailab.rail', doc:'ailab.doc.v2' };
+var THEMES = ['lab','editorial','terminal','aurora'];
+var ICONS = ['', 'spark', 'gamepad', 'brain', 'code', 'bolt', 'book', 'info'];
+var VIZ_TYPES = [
+  { id:'pipeline', payload:'stages[] { name, detail, tag }', note:'Stepped SVG diagram with a play button.' },
+  { id:'sliders', payload:'controls[] { id, label, min, max, step, value, unit }, notes[]', note:'Range inputs recomputing readouts and a bar chart.' },
+  { id:'matrix', payload:'kinds[] (optional)', note:'Tool × artifact grid counted from page links.' },
+  { id:'layers', payload:'items[] { name, file, detail }', note:'Hoverable stacked architecture map.' },
+  { id:'dotgrid', payload:'—', note:'One dot per linked artifact, grouped by page.' },
+  { id:'checklist', payload:'checks[] { label, text, url }', note:'Standards list with animated ticks and citations.' }
+];
+var html = document.documentElement;
+
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function el(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+function svgIco(id, size) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"' +
+    (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + ' aria-hidden="true"><use href="#i-' + id + '"/></svg>';
+}
+function store(k, v) {
+  try {
+    if (v === undefined) return localStorage.getItem(k);
+    localStorage.setItem(k, v);
+  } catch (e) {}
+  return null;
+}
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+/* ── chrome: theme / width / drawer ─────────────────────────── */
+var mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+html.setAttribute('data-motion', mqReduce.matches ? 'reduced' : 'full');
+if (mqReduce.addEventListener) mqReduce.addEventListener('change', function () {
+  html.setAttribute('data-motion', mqReduce.matches ? 'reduced' : 'full');
+});
+function setTheme(t, persist) {
+  if (THEMES.indexOf(t) < 0) t = 'lab';
+  html.setAttribute('data-theme', t);
+  $$('.swatch').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === t)); });
+  if (persist !== false) store(KEY.theme, t);
+}
+$$('.swatch').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.set); }); });
+function setWide(on) {
+  html.setAttribute('data-wide', on ? '1' : '0');
+  $('#widthBtn').setAttribute('aria-pressed', String(!!on));
+  store(KEY.wide, on ? '1' : '0');
+}
+$('#widthBtn').addEventListener('click', function () { setWide(html.getAttribute('data-wide') !== '1'); });
+$('#burger').addEventListener('click', function () {
+  var open = html.getAttribute('data-drawer') === '1';
+  html.setAttribute('data-drawer', open ? '0' : '1');
+  $('#burger').setAttribute('aria-expanded', String(!open));
+});
+
+/* ══════════════════════════════════════════════════════════════
+   MARKDOWN + TEMPLATE ENGINE (same implementation as index.html)
+   ══════════════════════════════════════════════════════════════ */
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function inline(s) {
+  s = esc(s);
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (_, a, u) { return '<img alt="' + a + '" src="' + u + '" loading="lazy">'; });
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, t, u) {
+    var ext = /^https?:\/\//i.test(u);
+    return '<a href="' + u + '"' + (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + t + '</a>';
+  });
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, function (_, p, u) {
+    return p + '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
+  });
+  s = s.replace(/`([^`]+)`/g, function (_, c) { return '<code>' + c + '</code>'; });
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  s = s.replace(/ {2,}\n/g, '<br>\n');
+  return s;
+}
+function md(src) {
+  if (!src) return '';
+  var lines = String(src).replace(/\r\n?/g, '\n').split('\n'), out = [], i = 0;
+  while (i < lines.length) {
+    var L = lines[i];
+    if (/^\s*$/.test(L)) { i++; continue; }
+    if (/^```/.test(L)) {
+      var buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; }
+      i++; out.push('<pre class="mono-block"><code>' + esc(buf.join('\n')) + '</code></pre>'); continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(L)) { out.push('<hr>'); i++; continue; }
+    var h = L.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { var lv = Math.min(h[1].length + 1, 5); out.push('<h' + lv + '>' + inline(h[2]) + '</h' + lv + '>'); i++; continue; }
+    if (/^\s*\|/.test(L) && /^\s*\|?[\s:-]*\|[\s|:-]*$/.test(lines[i + 1] || '')) {
+      var cells = function (row) { return row.replace(/^\s*\||\|\s*$/g, '').split('|').map(function (c) { return c.trim(); }); };
+      var head = cells(L); i += 2; var body = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { body.push(cells(lines[i])); i++; }
+      out.push('<table><thead><tr>' + head.map(function (c) { return '<th>' + inline(c) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + body.map(function (r) {
+          return '<tr>' + r.map(function (c) { return '<td>' + inline(c) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>');
+      continue;
+    }
+    if (/^\s*>/.test(L)) {
+      var q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      out.push('<blockquote>' + md(q.join('\n')) + '</blockquote>'); continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(L)) {
+      var ordered = /^\s*\d+[.)]\s+/.test(L), items = [];
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, '')); i++;
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i])) { items[items.length - 1] += ' ' + lines[i].trim(); i++; }
+      }
+      out.push('<' + (ordered ? 'ol' : 'ul') + '>' + items.map(function (t) { return '<li>' + inline(t) + '</li>'; }).join('') + '</' + (ordered ? 'ol' : 'ul') + '>');
+      continue;
+    }
+    var para = [];
+    while (i < lines.length && !/^\s*$/.test(lines[i]) &&
+           !/^(#{1,6}\s|\s*>|\s*([-*+]|\d+[.)])\s|```|\s*\|)/.test(lines[i])) { para.push(lines[i]); i++; }
+    out.push('<p>' + inline(para.join('\n')) + '</p>');
+  }
+  return out.join('\n');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   STATE + PERSISTENCE
+   ══════════════════════════════════════════════════════════════ */
+var EDIT = null, SHIPPED = null, SRC = '…';
+var sel = { page: 0, template: 0, section: 0 };
+var pane = 'page';
+var saveTimer = 0;
+
+function normalise(d) {
+  if (!d || typeof d !== 'object') return null;
+  d.pages = Array.isArray(d.pages) ? d.pages : [];
+  d.sections = Array.isArray(d.sections) ? d.sections : [];
+  d.templates = Array.isArray(d.templates) ? d.templates : [];
+  d.sources = Array.isArray(d.sources) ? d.sources : [];
+  d.site = d.site || {};
+  d.pages.forEach(function (p, i) { if (p.id == null) p.id = i + 1; });
+  return d;
+}
+function embedded() {
+  var n = document.getElementById('fallbackContent');
+  try { return normalise(JSON.parse(n.textContent)); } catch (e) { return null; }
+}
+function loadDoc() {
+  var local = null;
+  try { local = JSON.parse(store(KEY.doc) || 'null'); } catch (e) { local = null; }
+  var base = Promise.resolve(null);
+  if (!local) {
+    base = fetch('content.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  return base.then(function (remote) {
+    SHIPPED = remote ? normalise(remote) : embedded();
+    if (local) { EDIT = normalise(local); SRC = 'local edits (localStorage)'; }
+    else if (remote) { EDIT = normalise(remote); SRC = 'content.json'; }
+    else { EDIT = SHIPPED ? clone(SHIPPED) : normalise({ pages: [], sections: [], templates: [], sources: [], site: {} }); SRC = 'embedded fallback copy'; }
+    return EDIT;
+  });
+}
+function touch() {
+  $('#dirtyDot').classList.add('dirty');
+  $('#dirtyText').textContent = 'pending save…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveLocal, 700);
+}
+function saveLocal(silent) {
+  clearTimeout(saveTimer);
+  store(KEY.doc, JSON.stringify(EDIT));
+  $('#dirtyDot').classList.remove('dirty');
+  var t = new Date();
+  var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2), ss = ('0' + t.getSeconds()).slice(-2);
+  $('#dirtyText').textContent = 'saved to browser storage · ' + hh + ':' + mm + ':' + ss + (silent ? '' : '');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   PANES + RAIL
+   ══════════════════════════════════════════════════════════════ */
+function showPane(p) {
+  pane = p;
+  $$('.pane').forEach(function (n) { n.classList.toggle('on', n.id === 'pane-' + p); });
+  $$('#paneNav button').forEach(function (b) { b.setAttribute('aria-current', String(b.dataset.pane === p)); });
+  $$('.rail-group').forEach(function (g) {
+    g.style.display = (g.dataset.for || '').indexOf(p) >= 0 ? '' : 'none';
+  });
+  if (window.innerWidth <= 1000) html.setAttribute('data-drawer', '0');
+  if (p === 'check') runChecks();
+  window.scrollTo({ top: 0, behavior: mqReduce.matches ? 'auto' : 'smooth' });
+}
+$$('#paneNav button').forEach(function (b) {
+  b.addEventListener('click', function () { showPane(b.dataset.pane); });
+});
+
+function renderRail() {
+  var rp = $('#railPages'), rt = $('#railTemplates'), rs = $('#railSections');
+  rp.innerHTML = ''; rt.innerHTML = ''; rs.innerHTML = '';
+  EDIT.pages.forEach(function (p, i) {
+    var li = el('li'), b = el('button');
+    b.type = 'button'; b.dataset.i = String(i);
+    b.className = i === sel.page ? 'on' : '';
+    b.innerHTML = (p.icon ? svgIco(p.icon, 14).replace('<svg ', '<svg class="rail-ico" ') : '<span class="rail-num">◇</span>') +
+      '<span>' + esc(p.title || 'Untitled') + '</span>';
+    b.addEventListener('click', function () { sel.page = i; renderRail(); fillPage(); showPane('page'); });
+    li.appendChild(b); rp.appendChild(li);
+  });
+  EDIT.templates.forEach(function (t, i) {
+    var li = el('li'), b = el('button');
+    b.type = 'button'; b.className = i === sel.template ? 'on' : '';
+    b.innerHTML = '<span class="rail-num">◆</span><span>' + esc(t.name || t.id) + '</span>';
+    b.addEventListener('click', function () { sel.template = i; renderRail(); fillTemplate(); showPane('template'); });
+    li.appendChild(b); rt.appendChild(li);
+  });
+  EDIT.sections.forEach(function (s, i) {
+    var li = el('li'), b = el('button');
+    b.type = 'button'; b.className = i === sel.section ? 'on' : '';
+    b.innerHTML = '<span class="rail-num">' + esc(s.num || '··') + '</span><span>' + esc(s.heading || s.id || 'section') + '</span>';
+    b.addEventListener('click', function () { sel.section = i; renderRail(); fillSection(); showPane('section'); });
+    li.appendChild(b); rs.appendChild(li);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   PAGE PANE
+   ══════════════════════════════════════════════════════════════ */
+function curPage() { return EDIT.pages[sel.page]; }
+function curTemplate() { return EDIT.templates[sel.template]; }
+function curSection() { return EDIT.sections[sel.section]; }
+function tplById(id) {
+  var found = null;
+  EDIT.templates.forEach(function (t) { if (t.id === id) found = t; });
+  return found || { id: 'default', name: 'Default', structure: '<h2>{{title}}</h2><div>{{content}}</div>', extraData: {} };
+}
+function fillSelect(node, values, current, labels) {
+  node.innerHTML = '';
+  values.forEach(function (v) {
+    var o = el('option', null, (labels && labels[v]) || v || '— none —');
+    o.value = v; node.appendChild(o);
+  });
+  node.value = current == null ? '' : current;
+}
+function fillPage() {
+  var p = curPage();
+  if (!p) { $('#pvPage').innerHTML = '<p class="muted">No pages yet — add one.</p>'; return; }
+  $('#pgHeading').textContent = p.title || 'Edit a page';
+  $('#f-id').value = p.id;
+  $('#f-title').value = p.title || '';
+  fillSelect($('#f-template'), EDIT.templates.map(function (t) { return t.id; }), p.template,
+    EDIT.templates.reduce(function (m, t) { m[t.id] = t.name || t.id; return m; }, {}));
+  fillSelect($('#f-icon'), ICONS, p.icon || '', ICONS.reduce(function (m, v) { m[v] = v ? v : '— none —'; return m; }, {}));
+  $('#f-kicker').value = p.kicker || '';
+  $('#f-lede').value = p.lede || '';
+  $('#f-content').value = p.content || '';
+  var keys = Object.keys((tplById(p.template).extraData) || {});
+  Object.keys(p.extraData || {}).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
+  $('#extraHint').textContent = keys.length ? keys.join(' · ') : 'none for this template';
+  var box = $('#f-extra'); box.innerHTML = '';
+  keys.forEach(function (k) {
+    var val = (p.extraData || {})[k];
+    if (val === undefined) val = (tplById(p.template).extraData || {})[k] || '';
+    var row = el('div', 'rowitem');
+    var ki = el('input'); ki.type = 'text'; ki.value = k; ki.dataset.role = 'key';
+    var vi = el('textarea'); vi.rows = 2; vi.value = val; vi.dataset.role = 'value'; vi.dataset.key = k;
+    var kill = el('button', 'kill'); kill.type = 'button'; kill.textContent = 'remove'; kill.dataset.role = 'del'; kill.dataset.key = k;
+    row.appendChild(ki); row.appendChild(vi); row.appendChild(kill);
+    box.appendChild(row);
+  });
+  previewPage();
+}
+function bindPageFields() {
+  var apply = function () {
+    var p = curPage(); if (!p) return;
+    p.id = Number($('#f-id').value) || p.id;
+    p.title = $('#f-title').value;
+    p.template = $('#f-template').value;
+    var ic = $('#f-icon').value;
+    if (ic) p.icon = ic; else delete p.icon;
+    var kk = $('#f-kicker').value;
+    if (kk) p.kicker = kk; else delete p.kicker;
+    var ll = $('#f-lede').value;
+    if (ll) p.lede = ll; else delete p.lede;
+    p.content = $('#f-content').value;
+    var extra = {};
+    $$('#f-extra .rowitem').forEach(function (r) {
+      var k = r.querySelector('[data-role=key]').value.trim();
+      var v = r.querySelector('[data-role=value]').value;
+      if (k) extra[k] = v;
+    });
+    if (Object.keys(extra).length) p.extraData = extra; else delete p.extraData;
+    $('#pgHeading').textContent = p.title || 'Edit a page';
+    previewPage(); touch(); renderRail();
+  };
+  ['input', 'change'].forEach(function (ev) {
+    ['#f-id', '#f-title', '#f-template', '#f-icon', '#f-kicker', '#f-lede', '#f-content', '#f-extra'].forEach(function (s) {
+      $(s).addEventListener(ev, apply);
+    });
+  });
+  $('#f-extra').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-role=del]'); if (!b) return;
+    var row = b.closest('.rowitem'), p = curPage();
+    if (p.extraData) delete p.extraData[b.dataset.key];
+    row.remove(); previewPage(); touch();
+  });
+  $('#addExtra').addEventListener('click', function () {
+    var p = curPage(); if (!p) return;
+    p.extraData = p.extraData || {};
+    var n = 'field' + (Object.keys(p.extraData).length + 1);
+    p.extraData[n] = '';
+    fillPage(); touch();
+    var rows = $$('#f-extra [data-role=key]');
+    if (rows.length) { rows[rows.length - 1].focus(); rows[rows.length - 1].select(); }
+  });
+  $('#pgUp').addEventListener('click', function () { move('page', -1); });
+  $('#pgDown').addEventListener('click', function () { move('page', 1); });
+  $('#pgDup').addEventListener('click', function () {
+    var p = curPage(); if (!p) return;
+    var c = clone(p);
+    c.id = maxId() + 1; c.title = (p.title || 'Page') + ' (copy)';
+    EDIT.pages.splice(sel.page + 1, 0, c);
+    sel.page += 1; renderRail(); fillPage(); touch();
+  });
+  $('#pgDel').addEventListener('click', function () {
+    var p = curPage(); if (!p) return;
+    if (!confirm('Delete page “' + (p.title || 'untitled') + '”?')) return;
+    EDIT.pages.splice(sel.page, 1);
+    sel.page = Math.max(0, Math.min(EDIT.pages.length - 1, sel.page));
+    renderRail(); fillPage(); touch();
+  });
+  $('#addPage').addEventListener('click', function () {
+    EDIT.pages.push({ id: maxId() + 1, template: 'default', title: 'New page', content: 'Write something…' });
+    sel.page = EDIT.pages.length - 1;
+    renderRail(); fillPage(); showPane('page'); touch();
+  });
+}
+function maxId() {
+  var m = 0;
+  EDIT.pages.forEach(function (p) { m = Math.max(m, Number(p.id) || 0); });
+  return m;
+}
+var LIST_OF = { page: ['pages', 'page'], template: ['templates', 'template'], section: ['sections', 'section'] };
+function move(kind, dir) {
+  var pair = LIST_OF[kind], arr = EDIT[pair[0]], i = sel[pair[1]], j = i + dir;
+  if (j < 0 || j >= arr.length) return;
+  var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+  sel[pair[1]] = j;
+  renderRail();
+  if (kind === 'page') fillPage(); else if (kind === 'template') fillTemplate(); else fillSection();
+  touch();
+}
+function renderTemplate(page) {
+  var tpl = tplById(page.template), s = tpl.structure || '', extra = page.extraData || {};
+  s = s.replace(/\{\{\{([\w.-]+)\}\}\}/g, function (_, k) { return extra[k] != null ? extra[k] : ''; });
+  s = s.replace(/\{\{([\w.-]+)\}\}/g, function (_, k) {
+    k = k.trim();
+    if (k === 'content') return md(page.content);
+    if (k === 'title') return esc(page.title || '');
+    if (typeof page[k] === 'string' && ['id', 'template', 'icon'].indexOf(k) < 0) return md(page[k]);
+    return extra[k] != null ? md(extra[k]) : '';
+  });
+  return s;
+}
+function previewPage() {
+  var p = curPage();
+  $('#pvPage').innerHTML = p ? renderTemplate(p) : '';
+}
+
+/* ══════════════════════════════════════════════════════════════
+   TEMPLATE PANE
+   ══════════════════════════════════════════════════════════════ */
+function fillTemplate() {
+  var t = curTemplate();
+  if (!t) { $('#pvTemplate').innerHTML = '<p class="muted">No templates yet.</p>'; return; }
+  $('#t-id').value = t.id || '';
+  $('#t-name').value = t.name || '';
+  $('#t-desc').value = t.description || '';
+  $('#t-structure').value = t.structure || '';
+  var box = $('#t-extra'); box.innerHTML = '';
+  var ex = t.extraData || {};
+  Object.keys(ex).forEach(function (k) {
+    var row = el('div', 'rowitem two');
+    var ki = el('input'); ki.type = 'text'; ki.value = k; ki.dataset.role = 'key';
+    var wrap = el('div'); wrap.style.display = 'grid'; wrap.style.gap = '6px';
+    var vi = el('textarea'); vi.rows = 2; vi.value = ex[k]; vi.dataset.role = 'value'; vi.dataset.key = k;
+    var kill = el('button', 'kill'); kill.type = 'button'; kill.textContent = 'remove'; kill.dataset.role = 'del'; kill.dataset.key = k;
+    var line = el('div'); line.style.display = 'grid'; line.style.gridTemplateColumns = 'minmax(0,1fr) auto'; line.style.gap = '8px';
+    line.appendChild(vi); line.appendChild(kill);
+    wrap.appendChild(line);
+    row.appendChild(ki); row.appendChild(wrap);
+    box.appendChild(row);
+  });
+  paintPalette();
+  checkStructure();
+  previewTemplate();
+}
+function paintPalette() {
+  var pal = $('#t-palette'); pal.innerHTML = '';
+  var fixed = ['{{title}}', '{{content}}', '{{{heroImage}}}'];
+  var ex = (curTemplate() || {}).extraData || {};
+  Object.keys(ex).forEach(function (k) { fixed.push('{{' + k + '}}'); fixed.push('{{{' + k + '}}}'); });
+  fixed.forEach(function (tok) {
+    var b = el('button', null, tok); b.type = 'button'; b.dataset.tok = tok;
+    pal.appendChild(b);
+  });
+}
+$('#t-palette').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-tok]'); if (!b) return;
+  var ta = $('#t-structure'), tok = b.dataset.tok;
+  var s = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+  var ePos = ta.selectionEnd == null ? s : ta.selectionEnd;
+  ta.value = ta.value.slice(0, s) + tok + ta.value.slice(ePos);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = s + tok.length;
+  applyTemplateForm();
+});
+function checkStructure() {
+  var s = $('#t-structure').value || '', msg = $('#t-msg');
+  var stripped = s.replace(/\{\{\{[\w.-]+\}\}\}/g, '').replace(/\{\{[\w.-]+\}\}/g, '');
+  var open = (stripped.match(/\{/g) || []).length, close = (stripped.match(/\}/g) || []).length;
+  var raw = (s.match(/\{\{\{/g) || []).length, mid = (s.match(/\}\}\}/g) || []).length;
+  var single = (s.match(/\{\{/g) || []).length, singleClose = (s.match(/\}\}/g) || []).length;
+  if (raw !== mid || single - raw !== singleClose - mid || open !== close) {
+    msg.className = 'msg err';
+    msg.textContent = 'unbalanced braces — check every token has a closing pair';
+    return false;
+  }
+  var used = {}, re = /\{\{\{?([\w.-]+)\}?\}\}/g, m;
+  while ((m = re.exec(s))) used[m[1]] = 1;
+  var known = { title: 1, content: 1 };
+  var ex = (curTemplate() || {}).extraData || {};
+  Object.keys(ex).forEach(function (k) { known[k] = 1; });
+  var missing = Object.keys(used).filter(function (k) { return !known[k]; });
+  if (missing.length) {
+    msg.className = 'msg warn';
+    msg.textContent = 'tokens without default values: ' + missing.join(', ');
+    return true;
+  }
+  msg.className = 'msg ok';
+  msg.textContent = 'structure looks balanced · ' + Object.keys(used).length + ' tokens';
+  return true;
+}
+function applyTemplateForm() {
+  var t = curTemplate(); if (!t) return;
+  var newId = $('#t-id').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+  if (newId && newId !== t.id) {
+    var clash = EDIT.templates.some(function (x, i) { return x.id === newId && i !== sel.template; });
+    if (clash) { $('#t-msg').className = 'msg err'; $('#t-msg').textContent = 'another template already uses id “' + newId + '”'; return; }
+    var old = t.id;
+    EDIT.pages.forEach(function (p) { if (p.template === old) p.template = newId; });
+    t.id = newId;
+    renderRail(); fillPage();
+  }
+  t.name = $('#t-name').value;
+  t.description = $('#t-desc').value;
+  t.structure = $('#t-structure').value;
+  var ex = {};
+  $$('#t-extra .rowitem').forEach(function (r) {
+    var k = r.querySelector('[data-role=key]').value.trim();
+    var v = r.querySelector('[data-role=value]');
+    if (k) ex[k] = v ? v.value : '';
+  });
+  t.extraData = ex;
+  checkStructure();
+  previewTemplate();
+  touch();
+}
+function previewTemplate() {
+  var t = curTemplate(); if (!t) return;
+  var sample = {
+    id: 0, template: t.id, title: 'Sample heading', kicker: 'KICKER', lede: 'A short lede paragraph.',
+    content: 'Body copy with **bold**, *italic*, `code` and a [link](https://example.com).\n\n- first item\n- second item',
+    extraData: {}
+  };
+  var ex = t.extraData || {};
+  Object.keys(ex).forEach(function (k) { sample.extraData[k] = ex[k] || ('[' + k + ']'); });
+  $('#pvTemplate').innerHTML = renderTemplate(sample);
+}
+function bindTemplateFields() {
+  ['input', 'change'].forEach(function (ev) {
+    ['#t-id', '#t-name', '#t-desc', '#t-structure', '#t-extra'].forEach(function (s) {
+      $(s).addEventListener(ev, applyTemplateForm);
+    });
+  });
+  $('#t-extra').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-role=del]'); if (!b) return;
+    b.closest('.rowitem').remove();
+    applyTemplateForm(); paintPalette();
+  });
+  $('#tAddKey').addEventListener('click', function () {
+    var t = curTemplate(); if (!t) return;
+    t.extraData = t.extraData || {};
+    var n = 'key' + (Object.keys(t.extraData).length + 1);
+    t.extraData[n] = '';
+    fillTemplate(); touch();
+    var rows = $$('#t-extra [data-role=key]');
+    if (rows.length) { rows[rows.length - 1].focus(); rows[rows.length - 1].select(); }
+  });
+  $('#tDup').addEventListener('click', function () {
+    var t = curTemplate(); if (!t) return;
+    var c = clone(t);
+    c.id = (t.id || 'tpl') + '-copy';
+    var i = 2;
+    while (EDIT.templates.some(function (x) { return x.id === c.id; })) { c.id = (t.id || 'tpl') + '-copy' + i; i++; }
+    c.name = (t.name || t.id) + ' copy';
+    EDIT.templates.splice(sel.template + 1, 0, c);
+    sel.template += 1; renderRail(); fillTemplate(); touch();
+  });
+  $('#tDel').addEventListener('click', function () {
+    var t = curTemplate(); if (!t) return;
+    var users = EDIT.pages.filter(function (p) { return p.template === t.id; }).length;
+    if (!confirm('Delete template “' + (t.name || t.id) + '”?' + (users ? '\n\n' + users + ' page(s) will fall back to Default.' : ''))) return;
+    EDIT.templates.splice(sel.template, 1);
+    EDIT.pages.forEach(function (p) { if (p.template === t.id) p.template = 'default'; });
+    sel.template = Math.max(0, Math.min(EDIT.templates.length - 1, sel.template));
+    renderRail(); fillTemplate(); fillPage(); touch();
+  });
+  $('#tRestore').addEventListener('click', function () {
+    if (!SHIPPED || !confirm('Replace the template list with the shipped built-in templates? Pages keep their template ids where they still exist.')) return;
+    EDIT.templates = clone(SHIPPED.templates || []);
+    sel.template = 0;
+    renderRail(); fillTemplate(); fillPage(); touch();
+  });
+  $('#addTemplate').addEventListener('click', function () {
+    EDIT.templates.push({
+      id: 'layout' + (EDIT.templates.length + 1),
+      name: 'Layout ' + (EDIT.templates.length + 1),
+      description: 'Describe what this layout is for.',
+      structure: '<p class="kicker">{{kicker}}</p>\n<h2>{{title}}</h2>\n<div class="tpl-body">{{content}}</div>',
+      extraData: { kicker: 'ENTRY' }
+    });
+    sel.template = EDIT.templates.length - 1;
+    renderRail(); fillTemplate(); showPane('template'); touch();
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SECTION PANE
+   ══════════════════════════════════════════════════════════════ */
+var SEC_META = ['num', 'id', 'kicker', 'heading', 'lede', 'viz', 'schematic', 'caption'];
+function payloadOf(s) {
+  var o = {};
+  Object.keys(s).forEach(function (k) { if (SEC_META.indexOf(k) < 0) o[k] = s[k]; });
+  return o;
+}
+function fillSection() {
+  var s = curSection();
+  if (!s) return;
+  $('#s-num').value = s.num || '';
+  $('#s-id').value = s.id || '';
+  $('#s-kicker').value = s.kicker || '';
+  $('#s-heading').value = s.heading || '';
+  $('#s-lede').value = s.lede || '';
+  $('#s-caption').value = s.caption || '';
+  $('#s-schematic').checked = !!s.schematic;
+  fillSelect($('#s-viz'), VIZ_TYPES.map(function (v) { return v.id; }), s.viz);
+  var ta = $('#s-payload');
+  ta.value = JSON.stringify(payloadOf(s), null, 2);
+  $('#s-msg').className = 'msg ok'; $('#s-msg').textContent = 'valid json';
+  var ref = $('#vizRef'); ref.innerHTML = '';
+  VIZ_TYPES.forEach(function (v) {
+    ref.appendChild(el('b', null, v.id));
+    var d = el('div');
+    d.appendChild(el('div', null, v.note));
+    d.appendChild(el('div', 'hint mono', 'payload: ' + v.payload));
+    ref.appendChild(d);
+  });
+}
+function bindSectionFields() {
+  var applyMeta = function () {
+    var s = curSection(); if (!s) return;
+    s.num = $('#s-num').value;
+    var nid = $('#s-id').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+    if (nid) s.id = nid;
+    s.kicker = $('#s-kicker').value;
+    s.heading = $('#s-heading').value;
+    s.lede = $('#s-lede').value;
+    s.caption = $('#s-caption').value;
+    s.viz = $('#s-viz').value;
+    if ($('#s-schematic').checked) s.schematic = true; else delete s.schematic;
+    renderRail(); touch();
+  };
+  /* The payload box owns every key except the meta fields bound to inputs,
+     so parsing replaces the visualisation data without touching headings. */
+  var applyPayload = function () {
+    var s = curSection(); if (!s) return;
+    var ta = $('#s-payload'), msg = $('#s-msg');
+    try {
+      var parsed = JSON.parse(ta.value || '{}');
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('payload must be a JSON object');
+      var meta = {};
+      SEC_META.forEach(function (k) { if (s[k] !== undefined) meta[k] = s[k]; });
+      Object.keys(s).forEach(function (k) { delete s[k]; });
+      SEC_META.forEach(function (k) { if (meta[k] !== undefined) s[k] = meta[k]; });
+      Object.keys(parsed).forEach(function (k) { s[k] = parsed[k]; });
+      msg.className = 'msg ok'; msg.textContent = 'valid json · applied to the document';
+      touch();
+    } catch (err) {
+      msg.className = 'msg err';
+      msg.textContent = 'json error — ' + err.message;
+    }
+  };
+  ['input', 'change'].forEach(function (ev) {
+    ['#s-num', '#s-id', '#s-kicker', '#s-heading', '#s-lede', '#s-caption', '#s-viz', '#s-schematic'].forEach(function (s) {
+      $(s).addEventListener(ev, applyMeta);
+    });
+  });
+  $('#s-payload').addEventListener('input', function () {
+    clearTimeout(window.__pay);
+    window.__pay = setTimeout(applyPayload, 450);
+  });
+  $('#s-payload').addEventListener('blur', applyPayload);
+  $('#sUp').addEventListener('click', function () { moveSection(-1); });
+  $('#sDown').addEventListener('click', function () { moveSection(1); });
+  $('#sDel').addEventListener('click', function () {
+    var s = curSection(); if (!s) return;
+    if (!confirm('Delete section “' + (s.heading || s.id) + '”?')) return;
+    EDIT.sections.splice(sel.section, 1);
+    sel.section = Math.max(0, Math.min(EDIT.sections.length - 1, sel.section));
+    renderRail(); fillSection(); touch();
+  });
+  $('#addSection').addEventListener('click', function () {
+    EDIT.sections.push({
+      id: 'section' + (EDIT.sections.length + 1), num: String(EDIT.sections.length + 1).padStart(2, '0'),
+      kicker: 'NEW SECTION', heading: 'New section', lede: 'What this section demonstrates.',
+      viz: 'checklist', schematic: true, caption: 'Schematic — illustrative only.',
+      checks: [{ label: 'Example', text: 'Describe the behaviour and link a reference.', url: '' }]
+    });
+    sel.section = EDIT.sections.length - 1;
+    renderRail(); fillSection(); showPane('section'); touch();
+  });
+}
+function moveSection(dir) {
+  var i = sel.section, j = i + dir;
+  if (j < 0 || j >= EDIT.sections.length) return;
+  var tmp = EDIT.sections[i]; EDIT.sections[i] = EDIT.sections[j]; EDIT.sections[j] = tmp;
+  sel.section = j; renderRail(); fillSection(); touch();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SITE + SOURCES PANES
+   ══════════════════════════════════════════════════════════════ */
+function fillSite() {
+  var s = EDIT.site || {};
+  $('#site-title').value = EDIT.title || '';
+  $('#site-brand').value = s.brand || '';
+  $('#site-kicker').value = s.kicker || '';
+  var hl = Array.isArray(s.headline) ? s.headline : [s.headline || '', ''];
+  $('#site-h1').value = hl[0] || '';
+  $('#site-h2').value = hl[1] || '';
+  $('#site-tagline').value = s.tagline || '';
+  $('#site-footer').value = s.footerNote || '';
+  fillSelect($('#site-theme'), (EDIT.theme && EDIT.theme.options) || THEMES, (EDIT.theme && EDIT.theme.default) || 'lab');
+}
+function bindSiteFields() {
+  var apply = function () {
+    EDIT.site = EDIT.site || {};
+    EDIT.title = $('#site-title').value;
+    EDIT.site.brand = $('#site-brand').value;
+    EDIT.site.kicker = $('#site-kicker').value;
+    EDIT.site.headline = [$('#site-h1').value, $('#site-h2').value].filter(Boolean);
+    EDIT.site.tagline = $('#site-tagline').value;
+    EDIT.site.footerNote = $('#site-footer').value;
+    EDIT.theme = EDIT.theme || { options: THEMES.slice() };
+    EDIT.theme.default = $('#site-theme').value;
+    touch();
+  };
+  ['input', 'change'].forEach(function (ev) {
+    ['#site-title', '#site-brand', '#site-kicker', '#site-h1', '#site-h2', '#site-tagline', '#site-footer', '#site-theme']
+      .forEach(function (s) { $(s).addEventListener(ev, apply); });
+  });
+}
+function fillSources() {
+  var box = $('#srcRows'); box.innerHTML = '';
+  (EDIT.sources || []).forEach(function (s, i) {
+    var row = el('div', 'rowitem');
+    row.style.gridTemplateColumns = 'minmax(0,1fr) auto';
+    var col = el('div'); col.style.display = 'grid'; col.style.gap = '6px';
+    var li = el('input'); li.type = 'text'; li.value = s.label || ''; li.placeholder = 'Label'; li.dataset.role = 'label';
+    var ui = el('input'); ui.type = 'text'; ui.value = s.url || ''; ui.placeholder = 'URL or local path'; ui.dataset.role = 'url';
+    var ni = el('textarea'); ni.rows = 2; ni.value = s.note || ''; ni.placeholder = 'Why it is cited'; ni.dataset.role = 'note';
+    col.appendChild(li); col.appendChild(ui); col.appendChild(ni);
+    var kill = el('button', 'kill'); kill.type = 'button'; kill.textContent = 'remove'; kill.dataset.i = String(i);
+    row.appendChild(col); row.appendChild(kill);
+    box.appendChild(row);
+  });
+}
+function bindSourceFields() {
+  var apply = function () {
+    var list = [];
+    $$('#srcRows .rowitem').forEach(function (r) {
+      var label = r.querySelector('[data-role=label]').value;
+      var url = r.querySelector('[data-role=url]').value;
+      var note = r.querySelector('[data-role=note]').value;
+      if (label || url) list.push({ label: label, url: url, note: note });
+    });
+    EDIT.sources = list;
+    touch();
+  };
+  $('#srcRows').addEventListener('input', apply);
+  $('#srcRows').addEventListener('click', function (e) {
+    var b = e.target.closest('.kill'); if (!b) return;
+    EDIT.sources.splice(Number(b.dataset.i), 1);
+    fillSources(); apply();
+  });
+  $('#srcAdd').addEventListener('click', function () {
+    EDIT.sources = EDIT.sources || [];
+    EDIT.sources.push({ label: 'New source', url: '', note: '' });
+    fillSources(); touch();
+    var rows = $$('#srcRows [data-role=label]');
+    if (rows.length) { rows[rows.length - 1].focus(); }
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   VALIDATION
+   ══════════════════════════════════════════════════════════════ */
+function runChecks() {
+  var issues = [], add = function (level, text) { issues.push({ level: level, text: text }); };
+  var seen = {};
+  EDIT.pages.forEach(function (p, i) {
+    if (seen[p.id]) add('error', 'Duplicate page id ' + p.id + ' (pages ' + (seen[p.id]) + ' and ' + (i + 1) + ').');
+    seen[p.id] = i + 1;
+    if (!EDIT.templates.some(function (t) { return t.id === p.template; })) add('error', 'Page “' + (p.title || i + 1) + '” uses unknown template “' + p.template + '”.');
+    if (!String(p.content || '').trim()) add('warn', 'Page “' + (p.title || i + 1) + '” has no content.');
+    var ext = (allText(p).match(/https?:\/\/[^\s)]+/g) || []);
+    if (ext.length) add('info', 'Page “' + (p.title || i + 1) + '” cites ' + ext.length + ' external link(s) — they need a network connection.');
+  });
+  EDIT.templates.forEach(function (t) {
+    var s = t.structure || '';
+    var stripped = s.replace(/\{\{\{[\w.-]+\}\}\}/g, '').replace(/\{\{[\w.-]+\}\}/g, '');
+    if ((stripped.match(/\{/g) || []).length !== (stripped.match(/\}/g) || []).length) add('error', 'Template “' + t.id + '” has unbalanced braces outside tokens.');
+    if (!s.trim()) add('error', 'Template “' + t.id + '” has an empty structure.');
+  });
+  EDIT.sections.forEach(function (s, i) {
+    if (!VIZ_TYPES.some(function (v) { return v.id === s.viz; })) add('error', 'Section ' + (i + 1) + ' (“' + (s.heading || s.id) + '”) uses unknown visualisation “' + s.viz + '”.');
+    if (s.schematic && !s.caption) add('warn', 'Section “' + (s.heading || s.id) + '” is marked schematic but has no caption explaining it.');
+    if (!s.caption) add('warn', 'Section “' + (s.heading || s.id) + '” has no caption — readers cannot tell measured from illustrative.');
+  });
+  (EDIT.sources || []).forEach(function (s, i) {
+    if (!s.url) add('warn', 'Source ' + (i + 1) + ' has no URL.');
+  });
+  if (!(EDIT.site && (EDIT.site.headline || EDIT.site.tagline))) add('info', 'Hero headline/tagline are empty — the hero will look bare.');
+  var box = $('#checkList'); box.innerHTML = '';
+  if (!issues.length) {
+    var good = el('div', 'issue info');
+    good.innerHTML = '<i>ok</i><span>No problems found. The document renders cleanly.</span>';
+    box.appendChild(good);
+  }
+  issues.forEach(function (it) {
+    var d = el('div', 'issue ' + it.level);
+    d.innerHTML = '<i>' + it.level + '</i><span>' + esc(it.text) + '</span>';
+    box.appendChild(d);
+  });
+  var errs = issues.filter(function (i) { return i.level === 'error'; }).length;
+  $('#checkCount').textContent = errs
+    ? errs + ' blocking issue' + (errs > 1 ? 's' : '')
+    : 'clean · ' + issues.length + ' note' + (issues.length === 1 ? '' : 's');
+  var kv = $('#shapeKv'); kv.innerHTML = '';
+  var links = 0;
+  EDIT.pages.forEach(function (p) { links += (allText(p).match(/\[[^\]]+\]\([^)\s]+\)/g) || []).length; });
+  var chars = 0;
+  EDIT.pages.forEach(function (p) { chars += String(p.content || '').length; });
+  [['pages', EDIT.pages.length], ['page templates', EDIT.templates.length], ['notebook sections', EDIT.sections.length],
+   ['sources cited', (EDIT.sources || []).length], ['markdown links', links], ['content characters', chars],
+   ['storage key', KEY.doc]].forEach(function (pair) {
+    kv.appendChild(el('b', null, pair[0]));
+    kv.appendChild(el('span', 'mono', String(pair[1])));
+  });
+}
+function allText(p) {
+  var t = [p.content, p.lede, p.kicker];
+  for (var k in (p.extraData || {})) t.push(p.extraData[k]);
+  return t.filter(Boolean).join('\n');
+}
+$('#runCheck').addEventListener('click', runChecks);
+
+/* ══════════════════════════════════════════════════════════════
+   EXPORT / IMPORT
+   ══════════════════════════════════════════════════════════════ */
+function jsonText() { return JSON.stringify(EDIT, null, 2) + '\n'; }
+$('#exportJson').addEventListener('click', function () {
+  var blob = new Blob([jsonText()], { type: 'application/json' });
+  var a = el('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'content.json';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+  saveLocal(true);
+});
+$('#saveLocal').addEventListener('click', function () { saveLocal(); });
+$('#copyJson').addEventListener('click', function () {
+  var txt = jsonText();
+  var done = function () { $('#dirtyText').textContent = 'json copied to clipboard'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done, fallback);
+  } else fallback();
+  function fallback() {
+    var ta = el('textarea'); ta.value = txt;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { $('#dirtyText').textContent = 'clipboard blocked — use export instead'; }
+    ta.remove();
+  }
+});
+$('#fileIn').addEventListener('change', function (e) {
+  var f = e.target.files && e.target.files[0]; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      EDIT = normalise(JSON.parse(String(rd.result)));
+      sel = { page: 0, template: 0, section: 0 };
+      refreshAll(); saveLocal();
+    } catch (err) { alert('That file is not valid JSON:\n' + err.message); }
+  };
+  rd.readAsText(f);
+});
+$('#resetAll').addEventListener('click', function () {
+  if (!confirm('Discard local edits and reload the shipped content.json?')) return;
+  try { localStorage.removeItem(KEY.doc); } catch (e) {}
+  location.reload();
+});
+['dragover', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
+document.addEventListener('drop', function (e) {
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f || !/json/i.test((f.type || '') + f.name)) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      EDIT = normalise(JSON.parse(String(rd.result)));
+      sel = { page: 0, template: 0, section: 0 };
+      refreshAll(); saveLocal();
+    } catch (err) { alert('Invalid JSON: ' + err.message); }
+  };
+  rd.readAsText(f);
+});
+
+/* ══════════════════════════════════════════════════════════════
+   BOOT
+   ══════════════════════════════════════════════════════════════ */
+function refreshAll() {
+  renderRail(); fillPage(); fillTemplate(); fillSection(); fillSite(); fillSources();
+  $('#srcBadge').textContent = 'source: ' + SRC;
+  if (pane === 'check') runChecks();
+}
+loadDoc().then(function () {
+  setTheme(html.getAttribute('data-theme') || 'lab', false);
+  setWide(html.getAttribute('data-wide') === '1');
+  bindPageFields(); bindTemplateFields(); bindSectionFields(); bindSiteFields(); bindSourceFields();
+  refreshAll();
+  showPane('page');
+  saveLocal(true);
+}).catch(function (e) {
+  console.error(e);
+  document.querySelector('.measure').insertBefore(
+    el('p', 'muted', 'Could not load content. Check the browser console.'), document.querySelector('#pane-page'));
+});
+})();
+
+</script>
+</body>
+</html>
