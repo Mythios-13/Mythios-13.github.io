@@ -15,15 +15,26 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   -webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-#app{display:grid;grid-template-columns:216px minmax(160px,1fr) 296px;grid-template-rows:46px 1fr;height:100%}
-#app.noRail{grid-template-columns:0 minmax(160px,1fr) 296px}
-#app.noInsp{grid-template-columns:216px minmax(160px,1fr) 0}
+#app{display:grid;grid-template-columns:242px minmax(160px,1fr) 320px;grid-template-rows:46px 1fr;height:100%;position:relative}
+#app.noRail{grid-template-columns:0 minmax(160px,1fr) 320px}
+#app.noInsp{grid-template-columns:242px minmax(160px,1fr) 0}
 #app.noRail.noInsp{grid-template-columns:0 minmax(160px,1fr) 0}
-@media (max-width:1180px){#app{grid-template-columns:186px minmax(120px,1fr) 250px}}
-@media (max-width:900px){#app{grid-template-columns:56px minmax(90px,1fr) 210px}
-  #rail .sect>h4 span.lbl,#rail .hint{display:none}#toolGrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1280px){#app{grid-template-columns:222px minmax(120px,1fr) 286px}}
+@media (max-width:1080px){#app{grid-template-columns:206px minmax(100px,1fr) 258px}}
+@media (max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:46px 1fr}
+  header{grid-column:1/2}
+  #rail,#insp{position:absolute;top:46px;bottom:0;width:262px;max-width:82vw;display:none;
+    box-shadow:0 10px 40px rgba(0,0,0,.55)}
+  #rail{left:0;border-right:1px solid var(--ln)}
+  #insp{right:0;border-left:1px solid var(--ln)}
+  #app.mRail #rail{display:block}
+  #app.mInsp #insp{display:block}
+  #toolGrid{grid-template-columns:repeat(4,1fr)}
+}
 header{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--bg2);
-  border-bottom:1px solid var(--ln);z-index:20}
+  border-bottom:1px solid var(--ln);z-index:20;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+header::-webkit-scrollbar{height:6px}
 header .ttl{font-weight:700;letter-spacing:.3px;margin-right:6px;white-space:nowrap}
 header .ttl span{color:var(--ac)}
 .spacer{flex:1}
@@ -40,14 +51,20 @@ header .ttl span{color:var(--ac)}
 aside{background:var(--bg2);overflow:auto;scrollbar-width:thin}
 #rail{border-right:1px solid var(--ln);padding:8px;display:flex;flex-direction:column;gap:10px}
 #insp{border-left:1px solid var(--ln);padding:8px}
-.sect{border:1px solid var(--ln);border-radius:8px;background:var(--bg3);overflow:hidden}
+/* flex children must never be squeezed - that was clipping controls out of their panels */
+#rail>*,#inspBody>*{flex:0 0 auto}
+.sect{flex:0 0 auto}
+.sect{border:1px solid var(--ln);border-radius:8px;background:var(--bg3);overflow:visible}
 .sect>h4{margin:0;padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.7px;
-  color:var(--tx2);background:#20242c;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:6px}
+  color:var(--tx2);background:#20242c;border-bottom:1px solid var(--ln);border-radius:7px 7px 0 0;
+  display:flex;align-items:center;gap:6px}
 .sect .bd{padding:8px;display:flex;flex-direction:column;gap:6px}
+.libitem,.tool,.chip,.btn{flex:0 0 auto}
 .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .tool{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
   background:var(--bg3);border:1px solid var(--ln);border-radius:7px;font-size:9px;color:var(--tx2);padding:2px}
-.tool svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool span{font-size:9px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tool:hover{background:#2f3440;color:var(--tx)}
 .tool.on{background:var(--ac);border-color:var(--ac);color:#06121f}
 .row{display:flex;gap:6px;align-items:center}
@@ -105,6 +122,29 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 .sw{width:20px;height:20px;border-radius:5px;border:1px solid var(--ln)}
 .helpcols{columns:2;column-gap:22px;font-size:12px}
 .helpcols b{color:var(--ac2)}
+/* ---- expression editor: vertical tool rail, no stray scrollbars ---- */
+.exprCard{width:min(1060px,96vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden}
+.exprCard .cn{padding:10px;overflow:hidden}
+.exprGrid{display:grid;grid-template-columns:46px minmax(0,1fr) 252px;gap:10px;align-items:start}
+.etools{display:flex;flex-direction:column;gap:6px}
+.vt{width:42px;height:38px;display:flex;align-items:center;justify-content:center;background:var(--bg3);
+  border:1px solid var(--ln);border-radius:8px;font-size:16px;color:var(--tx2);padding:0}
+.vt:hover{background:#2f3440;color:var(--tx)}
+.vt.on{background:var(--ac);border-color:var(--ac);color:#06121f}
+.vt.dgr:hover{background:var(--dn);border-color:var(--dn);color:#fff}
+.vsep{height:1px;background:var(--ln);margin:2px 4px}
+.ptools{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.exprGrid.poseGrid{grid-template-columns:minmax(0,1fr) 340px}
+.poseGrid .einfo{overflow:auto;max-height:calc(94vh - 96px)}
+@media (max-width:840px){.exprGrid.poseGrid{grid-template-columns:minmax(0,1fr)}.poseGrid .einfo{max-height:none}}
+#charCv,#poseCv{width:100%;background:#fff;border-radius:12px;border:1px solid var(--ln)}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.ecanvas{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:0}
+#exprCv{width:100%;max-width:min(540px,58vh);aspect-ratio:1/1;height:auto;background:#fff;
+  border-radius:12px;border:1px solid var(--ln);cursor:crosshair;touch-action:none}
+.einfo{display:flex;flex-direction:column;gap:8px;min-width:0}
+.einfo select{max-height:170px}
+@media (max-width:840px){.exprGrid{grid-template-columns:44px minmax(0,1fr)}.einfo{grid-column:1/-1}}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:#39404e;border-radius:6px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -178,35 +218,54 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 <div class="pop" id="popTpl"></div>
 <div class="pop" id="popExp"></div>
 
-<div class="modal" id="mExpr"><div class="card" style="width:760px">
+<div class="modal" id="mExpr"><div class="card exprCard">
   <h3>Expression editor — <span id="exprWho">character</span>
     <span class="spacer"></span><button class="btn sm" id="exprClose">Close ✕</button></h3>
-  <div class="cn"><div id="exprWrap">
-    <div class="col" style="flex:none">
-      <canvas id="exprCv" width="360" height="360"></canvas>
-      <div class="row wrap">
-        <button class="chip on" data-etool="pen">Pen</button>
-        <button class="chip" data-etool="eraser">Eraser</button>
-        <button class="chip" id="eMirror">Mirror ⟷</button>
-        <button class="chip on" id="eGuides">Guides</button>
-        <button class="chip" id="eUndo">Undo</button>
-        <button class="chip" id="eClear">Clear</button>
-      </div>
-      <div class="hint">Draw in the head's own coordinate space — the drawing is stored as normalised vector strokes and re-used at any size, colour or rotation. Tap once for a dot (foam, sweat, freckles).</div>
+  <div class="cn exprGrid">
+    <div class="etools" id="eTools">
+      <button class="vt on" data-etool="pen" title="Pen — freehand">✎</button>
+      <button class="vt" data-etool="move" title="Move — drag an element">✥</button>
+      <button class="vt" data-etool="eraser" title="Eraser — remove an element">⌫</button>
+      <span class="vsep"></span>
+      <button class="vt" data-shape="circle" title="Ellipse / circle">◯</button>
+      <button class="vt" data-shape="rect" title="Rectangle">▭</button>
+      <button class="vt" data-shape="line" title="Straight line">╱</button>
+      <button class="vt" data-shape="arc" title="Arc">◠</button>
+      <button class="vt" data-shape="star" title="Star">★</button>
+      <button class="vt" data-shape="heart" title="Heart">♥</button>
+      <button class="vt" data-shape="poly" title="Polygon">⬡</button>
+      <span class="vsep"></span>
+      <button class="vt on" id="eGuides" title="Toggle head guides">◎</button>
+      <button class="vt" id="eMirror" title="Mirror preview ⟷">⇋</button>
+      <button class="vt" id="eUndo" title="Undo">↶</button>
+      <button class="vt dgr" id="eClear" title="Clear the whole face">✕</button>
     </div>
-    <div class="col">
+    <div class="ecanvas">
+      <canvas id="exprCv" width="360" height="360"></canvas>
+      <div class="hint">One tap = a dot (foam, sweat, freckles). Strokes are stored normalised to the head, so a face works at any size, colour or rotation.</div>
+    </div>
+    <div class="einfo">
       <label class="f"><span>Brush size</span><input type="range" id="eSize" min="4" max="60" value="16"></label>
       <div class="row wrap" id="eSwatches"></div>
-      <label class="f"><span>Colour</span><input type="color" id="eColor" value="#111111"></label>
-      <hr style="border:0;border-top:1px solid var(--ln);margin:2px 0">
+      <div class="grid2">
+        <label class="f"><span>Outline</span><input type="color" id="eColor" value="#111111"></label>
+        <label class="f"><span>Fill</span><input type="color" id="eFillColor" value="#ffcf4d"></label>
+      </div>
+      <div class="row wrap">
+        <label class="chk"><input type="checkbox" id="eUseFill"><span>fill shapes</span></label>
+        <label class="f" style="width:86px"><span>Sides/points</span><input type="number" id="ePoints" value="5" min="3" max="24"></label>
+        <label class="f" style="width:76px"><span>Corner</span><input type="number" id="eCorner" value="0" min="0" max="100"></label>
+        <label class="f" style="width:76px"><span>Inner %</span><input type="number" id="eInner" value="45" min="10" max="95"></label>
+      </div>
       <label class="f"><span>Expression name</span><input type="text" id="eName" placeholder="e.g. furious"></label>
-      <div class="row"><button class="btn sm pri" id="eSave">Save / overwrite</button>
-        <button class="btn sm dgr" id="eDel">Delete</button></div>
-      <label class="f"><span>Stored expressions</span><select id="eList" size="8"></select></label>
-      <div class="row"><button class="btn sm" id="ePreview">Preview on panel ↗</button></div>
-      <div class="hint">Strokes are exported inside your JSON, so an expression library travels with the file.</div>
+      <div class="row wrap">
+        <button class="btn sm pri" id="eSave">Save</button>
+        <button class="btn sm" id="ePreview">Apply to figure</button>
+        <button class="btn sm dgr" id="eDel">Delete</button>
+      </div>
+      <label class="f"><span>Stored expressions</span><select id="eList" size="6"></select></label>
     </div>
-  </div></div>
+  </div>
 </div></div>
 
 <div class="modal" id="mHelp"><div class="card" style="width:720px">
@@ -224,6 +283,71 @@ input[type=range]{width:100%;accent-color:var(--ac)}
     <p><b>Files</b><br>Everything lives in one JSON document: characters, their expression drawings, panels, props, bubbles.
     <span class="kbd">Ctrl</span>+<span class="kbd">S</span> saves, drop a .json on the window to open it, or paste a template.</p>
   </div></div>
+</div></div>
+
+<div class="modal" id="mChar"><div class="card exprCard">
+  <h3>Character editor — <span id="chWho">character</span>
+    <span class="spacer"></span><button class="btn sm" id="charClose">Close ✕</button></h3>
+  <div class="cn exprGrid">
+    <div class="ecanvas" style="grid-column:1/-1">
+      <canvas id="charCv" width="900" height="260" style="max-width:100%;aspect-ratio:auto;height:180px"></canvas>
+      <div class="hint">Live preview of the head with the selected expression, plus every stored face as a thumbnail.</div>
+    </div>
+    <div class="einfo" style="grid-column:1/-1">
+      <div class="grid3">
+        <label class="f"><span>Name</span><input type="text" id="chName"></label>
+        <label class="f"><span>Head shape</span><select id="chHead"></select></label>
+        <label class="f"><span>Hair</span><select id="chHair"></select></label>
+      </div>
+      <div class="grid3">
+        <label class="f"><span>Accessory</span><select id="chAcc"></select></label>
+        <label class="f"><span>Line weight</span><input type="number" id="chLw" min="1" max="30" step=".5"></label>
+        <label class="f"><span>Hair colour</span><input type="color" id="chHairCol" value="#b9bec7"></label>
+      </div>
+      <div class="grid3">
+        <label class="f"><span>Outline colour</span><input type="color" id="chStroke" value="#141414"></label>
+        <label class="f"><span>Fill colour</span><input type="color" id="chFill" value="#ffffff"></label>
+        <label class="f"><span>Default expression (used for new placements)</span><select id="chDefExpr"></select></label>
+        <button class="btn sm" id="chDefApply" title="Also switch every already-placed figure of this character to the default">Apply to placed figures</button>
+      </div>
+      <div class="row wrap">
+        <button class="btn sm pri" id="chEditFace">Edit faces…</button>
+        <button class="btn sm" id="chDup">Duplicate character</button>
+        <label class="f" style="flex:1;min-width:140px"><span>Copy faces from</span><select id="chCopySrc"></select></label>
+        <button class="btn sm" id="chCopyFrom">Copy</button>
+        <button class="btn sm dgr" id="chDel">Delete character</button>
+      </div>
+      <div class="hint">Changes apply everywhere this character appears. Deleting removes him from every panel.</div>
+    </div>
+  </div>
+</div></div>
+
+<div class="modal" id="mPose"><div class="card exprCard">
+  <h3>Pose editor — <span id="poseWho">pose</span>
+    <span class="spacer"></span><button class="btn sm" id="poseClose">Close ✕</button></h3>
+  <div class="cn exprGrid poseGrid">
+    <div class="ecanvas">
+      <canvas id="poseCv" width="560" height="560"></canvas>
+      <div class="hint">Angles are degrees: 0 = straight down, +90 = forward, 180 = up. Elbow/knee bend relative to their upper segment.</div>
+    </div>
+    <div class="einfo">
+      <div class="row wrap">
+        <label class="f" style="flex:1;min-width:120px"><span>Pose</span><select id="psList" size="5"></select></label>
+        <div class="col" style="gap:4px">
+          <button class="btn sm" id="psNew">+ New pose</button>
+          <button class="btn sm" id="psSave">Overwrite</button>
+          <button class="btn sm" id="psSaveAs">Save as…</button>
+          <button class="btn sm dgr" id="psDel">Delete</button>
+        </div>
+      </div>
+      <div id="psSliders" class="col"></div>
+      <div class="row wrap">
+        <button class="btn sm pri" id="psApply">Apply to selected figure</button>
+        <button class="btn sm" id="psReset">Reset to built-in</button>
+      </div>
+      <div class="hint">Built-in poses cannot be overwritten — “Save as…” makes your own copy. Custom poses live in doc.poses and travel in the JSON.</div>
+    </div>
+  </div>
 </div></div>
 
 <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
@@ -252,19 +376,30 @@ const CAPF='"Arial Black",Impact,"Trebuchet MS",sans-serif';
 function rnd(seed){let s=(seed>>>0)||7;return()=>((s=(s*1664525+1013904223)>>>0)/4294967296);}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1900);}
 window.__errs=[];
+/* any failure is shown right on the page - a blank canvas tells you nothing */
+function showFatal(msg){let d=document.getElementById('fatal');
+  if(!d){d=document.createElement('pre');d.id='fatal';
+    d.style.cssText='position:fixed;left:8px;right:8px;top:54px;z-index:99999;color:#ffd7d7;background:#3a0d0d;'
+      +'border:1px solid #a33;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;margin:0';
+    document.documentElement.appendChild(d);}
+  d.textContent+=msg+'\n\n';}
 window.addEventListener('error',e=>{const m=(e.error&&e.error.stack)?e.error.stack:(e.message+' @'+e.lineno+':'+e.colno);
-  window.__errs.push(m);const b=$('#errs');b.style.display='block';b.textContent=window.__errs.slice(-6).join('\n\n');});
+  window.__errs.push(m);showFatal(m);const b=$('#errs');if(b){b.style.display='block';b.textContent=window.__errs.slice(-6).join('\n\n');}});
+window.addEventListener('unhandledrejection',e=>showFatal('promise: '+String(e.reason)));
 
 /* ---------------- 1. geometry helpers ---------------- */
-const BODY={headR:34,neck:12,torso:64,leg:74,upper:36,fore:34};
+const BODY_DEFAULT={headR:34,neck:12,torso:64,leg:74,upper:36,fore:34};
+const BODY_KEYS=Object.keys(BODY_DEFAULT);
+function bodyOf(pose){const b={};for(const k of BODY_KEYS)b[k]=pose&&pose.body&&pose.body[k]!=null?pose.body[k]:BODY_DEFAULT[k];return b;}
 // angle convention: 0deg = straight down (+y on screen), +90deg = character's front (right), 180 = up
 function dv(a){const r=rad(a);return[Math.sin(r),Math.cos(r)];}
 function chain(x,y,a1,l1,a2,l2){const[sx,sy]=dv(a1);const ex=x+sx*l1,ey=y+sy*l1;const[fx,fy]=dv(a2);
   return{jx:ex,jy:ey,hx:ex+fx*l2,hy:ey+fy*l2};}
 
 /* ---------------- 2. poses ---------------- */
-/* aL/aR = [shoulderAngle, elbowAngle] for the two arms, lL/lR = [hip,knee] legs */
-const POSES={
+/* aL/aR = [shoulderAngle, elbowAngle] for the two arms, lL/lR = [hip,knee] legs.
+   Built-ins below; user-made poses live in doc.poses and are merged on top. */
+const POSE_BUILTIN={
   stand:   {lean:0,  aL:[12,10],    aR:[-12,-10],   lL:[8,2],    lR:[-8,-2],   hL:'open',hR:'open'},
   point:   {lean:4,  aL:[-26,-18],  aR:[84,96],     lL:[10,2],   lR:[-10,-2],  hL:'open',hR:'point'},
   lecture: {lean:-3, aL:[-30,-40],  aR:[112,100],   lL:[12,3],   lR:[-8,-2],   hL:'fist',hR:'point'},
@@ -280,7 +415,10 @@ const POSES={
   sit:     {lean:-4, aL:[24,60],    aR:[-24,-60],   lL:[72,88],  lR:[-64,-84], hL:'open',hR:'open'},
   kneel:   {lean:6,  aL:[18,20],    aR:[-18,-20],   lL:[62,120], lR:[-10,-70], hL:'open',hR:'open'}
 };
-const POSE_NAMES=Object.keys(POSES);
+const POSE_NAMES=Object.keys(POSE_BUILTIN);
+function allPoses(){return Object.assign({},POSE_BUILTIN,(doc&&doc.poses)||{});}
+function getPose(n){const m=allPoses();return m[n]||POSE_BUILTIN.stand;}
+const HAND_KINDS=['open','fist','point','none'];
 
 /* ---------------- 3. heads / hair / accessories ---------------- */
 const HEADS=['round','egg','flat','long','square'];
@@ -382,6 +520,84 @@ const EXPR_LIB={
 };
 const EXPR_NAMES=Object.keys(EXPR_LIB);
 
+/* ---------------- 4b. vector face elements ----------------
+   An expression is a list of elements in head space (centre 0,0, y down,
+   1 = head radius). Two kinds share the same array so old JSON still loads:
+     {p:[[x,y]…], w, c}                       freehand path (kind omitted)
+     {kind:'circle', cx,cy,rx,ry,rot, w,c,fill}
+     {kind:'rect',   x,y,w,h,r,         w,c,fill}
+     {kind:'line',   p:[[x0,y0],[x1,y1]],      w,c}
+     {kind:'arc',    cx,cy,r,a0,a1,          w,c}
+     {kind:'star',   cx,cy,r,points,inner,rot, w,c,fill}
+     {kind:'poly',   cx,cy,r,sides,rot,        w,c,fill}
+     {kind:'heart',  cx,cy,s,             rot, w,c,fill}
+   ------------------------------------------------------------------ */
+const SHAPE_KINDS=['path','circle','ellipse','rect','line','arc','star','poly','heart'];
+function starPath(c,x,y,rOut,pts,inner,rot){
+  c.beginPath();for(let i=0;i<pts*2;i++){const a=rad(rot||0)-Math.PI/2+i*Math.PI/pts;
+    const r=(i%2?rOut*inner:rOut);const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;
+    if(i)c.lineTo(px,py);else c.moveTo(px,py);}c.closePath();}
+function polyPath(c,x,y,r,n,rot){c.beginPath();for(let i=0;i<n;i++){const a=rad(rot||0)-Math.PI/2+i*6.2832/n;
+  const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;if(i)c.lineTo(px,py);else c.moveTo(px,py);}c.closePath();}
+function heartPath(c,x,y,s){c.beginPath();c.moveTo(x,y+s*.95);
+  c.bezierCurveTo(x-s*1.35,y-s*.25,x-s*.55,y-s*1.25,x,y-s*.45);
+  c.bezierCurveTo(x+s*.55,y-s*1.25,x+s*1.35,y-s*.25,x,y+s*.95);c.closePath();}
+/* draw one element; R scales head-space units to pixels */
+function drawEl(c,s,R){
+  if(!s)return;const col=s.c||'#141414',fl=s.fill||null;
+  c.save();c.lineCap='round';c.lineJoin='round';c.strokeStyle=col;c.fillStyle=col;
+  c.lineWidth=Math.max(.35,(s.w||.14)*R);
+  const K=s.kind||'path';
+  if(K==='path'){
+    if(!s.p||!s.p.length){c.restore();return;}
+    if(s.p.length===1){c.beginPath();c.arc(s.p[0][0]*R,s.p[0][1]*R,Math.max(.6,(s.w||.14)*R*.55),0,6.28);c.fill();}
+    else{c.beginPath();c.moveTo(s.p[0][0]*R,s.p[0][1]*R);
+      for(let i=1;i<s.p.length;i++)c.lineTo(s.p[i][0]*R,s.p[i][1]*R);c.stroke();}
+  }else if(K==='circle'||K==='ellipse'){
+    c.beginPath();c.ellipse(s.cx*R,s.cy*R,Math.abs((s.rx!=null?s.rx:s.r)*R),Math.abs((s.ry!=null?s.ry:s.r)*R),rad(s.rot||0),0,6.28);
+    if(fl){c.fillStyle=fl;c.fill();}c.stroke();
+  }else if(K==='rect'){
+    const rw=(s.bw!=null?s.bw:s.w)*R,rh=(s.bh!=null?s.bh:s.h)*R; // bw/bh = box size, s.w = line width
+    rrPath(c,s.x*R,s.y*R,rw,rh,(s.r||0)*R);
+    if(fl){c.fillStyle=fl;c.fill();}c.stroke();
+  }else if(K==='line'){
+    c.beginPath();c.moveTo(s.p[0][0]*R,s.p[0][1]*R);c.lineTo(s.p[1][0]*R,s.p[1][1]*R);c.stroke();
+  }else if(K==='arc'){
+    c.beginPath();c.arc(s.cx*R,s.cy*R,Math.abs(s.r*R),rad(s.a0||0),rad(s.a1==null?360:s.a1));
+    if(fl&&Math.abs((s.a1==null?360:s.a1)-(s.a0||0))>=359){c.fillStyle=fl;c.fill();}c.stroke();
+  }else if(K==='star'){
+    starPath(c,s.cx*R,s.cy*R,Math.abs(s.r*R),s.points||5,s.inner==null?.45:s.inner,s.rot||0);
+    if(fl){c.fillStyle=fl;c.fill();}c.stroke();
+  }else if(K==='poly'){
+    polyPath(c,s.cx*R,s.cy*R,Math.abs(s.r*R),s.sides||6,s.rot||0);
+    if(fl){c.fillStyle=fl;c.fill();}c.stroke();
+  }else if(K==='heart'){
+    heartPath(c,s.cx*R,s.cy*R,Math.abs(s.s*R));
+    if(fl){c.fillStyle=fl;c.fill();}c.stroke();
+  }
+  c.restore();}
+/* bounding box of an element in head space - used by eraser + move tool */
+function elBox(s){
+  const K=s.kind||'path',w=(s.w||.14)/2;
+  if(K==='path'){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(const p of s.p||[[0,0]]){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+    return{x:x0-w,y:y0-w,w:(x1-x0)+w*2,h:(y1-y0)+w*2};}
+  if(K==='rect')return{x:s.x-w,y:s.y-w,w:(s.bw!=null?s.bw:s.w)+w*2,h:(s.bh!=null?s.bh:s.h)+w*2};
+  if(K==='line'){const xs=[s.p[0][0],s.p[1][0]],ys=[s.p[0][1],s.p[1][1]];
+    return{x:Math.min.apply(null,xs)-w,y:Math.min.apply(null,ys)-w,
+      w:Math.abs(xs[1]-xs[0])+w*2,h:Math.abs(ys[1]-ys[0])+w*2};}
+  if(K==='circle'||K==='ellipse'){const rx=Math.abs(s.rx!=null?s.rx:s.r),ry=Math.abs(s.ry!=null?s.ry:s.r);
+    return{x:s.cx-rx-w,y:s.cy-ry-w,w:rx*2+w*2,h:ry*2+w*2};}
+  if(K==='arc'){const r=Math.abs(s.r);return{x:s.cx-r-w,y:s.cy-r-w,w:r*2+w*2,h:r*2+w*2};}
+  if(K==='star'||K==='poly')return{x:s.cx-Math.abs(s.r)-w,y:s.cy-Math.abs(s.r)-w,w:Math.abs(s.r)*2+w*2,h:Math.abs(s.r)*2+w*2};
+  if(K==='heart'){const q=Math.abs(s.s);return{x:s.cx-q*1.4-w,y:s.cy-q*1.3-w,w:q*2.8+w*2,h:q*2.3+w*2};}
+  return{x:-1,y:-1,w:2,h:2};}
+function translateEl(s,dx,dy){
+  const K=s.kind||'path';
+  if(K==='path'||K==='line'){for(const p of s.p){p[0]=+(p[0]+dx).toFixed(4);p[1]=+(p[1]+dy).toFixed(4);}return s;}
+  if(K==='rect'){s.x=+(s.x+dx).toFixed(4);s.y=+(s.y+dy).toFixed(4);return s;}
+  s.cx=+(s.cx+dx).toFixed(4);s.cy=+(s.cy+dy).toFixed(4);return s;}
+
 /* ---------------- 5. characters ---------------- */
 function mkChar(name,o){
   const c=Object.assign({id:uid('ch'),name:name,head:'round',hair:'none',acc:'none',
@@ -409,8 +625,8 @@ function builtinChars(){
 /* ---------------- 6. props (simple line-art scenery) ---------------- */
 const PROP_KINDS=['sofa','cliff','door','window','shower','table','bed','tree','cloud','sun','arrow',
   'rock','tv','plant','lamp','stairs','fence','sign','mug','book','phone','frame','rug','star','flame','sword'];
-function drawProp(c,kind,w,h,col,lw){
-  const hw=w/2,hh=h/2;c.save();c.strokeStyle=col;c.lineWidth=lw;c.lineCap='round';c.lineJoin='round';
+function drawProp(c,kind,w,h,col,lw,fill){
+  const hw=w/2,hh=h/2,FL=fill||'#ffffff';c.save();c.strokeStyle=col;c.lineWidth=lw;c.lineCap='round';c.lineJoin='round';
   c.fillStyle=col;
   const L=(x0,y0,x1,y1)=>{c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();};
   const P=(pts,fill)=>{c.beginPath();c.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)c.lineTo(pts[i][0],pts[i][1]);
@@ -462,18 +678,18 @@ function drawProp(c,kind,w,h,col,lw){
 /* ---------------- 7. drawing: characters ---------------- */
 const measure=document.createElement('canvas').getContext('2d');
 
-function drawHand(c,x,y,ang,kind,lw){
+function drawHand(c,x,y,ang,kind,lw,fill){
   if(kind==='none'||!kind)return;
   c.save();c.translate(x,y);c.rotate(-rad(ang-90)); // local +x = along the limb
-  c.lineWidth=lw*.85;
+  c.lineWidth=lw*.85;c.strokeStyle='#141414';c.fillStyle=fill||'#fff';
   if(kind==='point'){
-    c.beginPath();c.arc(0,0,lw*1.05,0,6.28);c.stroke();          // fist
+    c.beginPath();c.arc(0,0,lw*1.05,0,6.28);c.fill();c.stroke();   // fist
     c.beginPath();c.moveTo(lw*.6,0);c.lineTo(lw*3.1,-lw*.15);c.stroke(); // index finger
     c.beginPath();c.moveTo(lw*.4,lw*.7);c.lineTo(lw*1.5,lw*1.1);c.stroke(); // thumb
   }else if(kind==='fist'){
-    c.beginPath();c.arc(0,0,lw*1.1,0,6.28);c.stroke();
+    c.beginPath();c.arc(0,0,lw*1.1,0,6.28);c.fill();c.stroke();
   }else{ // open palm
-    c.beginPath();c.ellipse(lw*.9,0,lw*1.25,lw*1.5,0,0,6.28);c.stroke();
+    c.beginPath();c.ellipse(lw*.9,0,lw*1.25,lw*1.5,0,0,6.28);c.fill();c.stroke();
     for(let i=-1;i<=1;i++){c.beginPath();c.moveTo(lw*1.6,i*lw*.75);c.lineTo(lw*2.6,i*lw*1.05);c.stroke();}
   }
   c.restore();
@@ -503,6 +719,7 @@ function drawHair(c,kind,r,lw,col){
   c.restore();
 }
 function drawAcc(c,kind,r,lw){
+  const FL='#ffffff'; // hats/caps get a solid backing so the head doesn't show through
   c.save();c.strokeStyle='#141414';c.fillStyle='#141414';c.lineWidth=lw*.75;c.lineCap='round';c.lineJoin='round';
   switch(kind){
     case 'glasses':{for(const s of[-1,1]){c.beginPath();c.arc(s*r*.42,-r*.1,r*.3,0,6.28);c.stroke();}
@@ -512,9 +729,9 @@ function drawAcc(c,kind,r,lw){
     case 'shades':{for(const s of[-1,1]){rrPath(c,s*r*.42-r*.34,-r*.3,r*.68,r*.42,3);c.fill();}
       c.fillRect(-r*.12,-r*.16,r*.24,lw*.5);break;}
     case 'bucket':{c.beginPath();c.moveTo(-r*.78,-r*.55);c.lineTo(-r*.6,-r*1.35);c.lineTo(r*.6,-r*1.35);
-      c.lineTo(r*.78,-r*.55);c.closePath();c.fillStyle='#fff';c.fill();c.stroke();
-      c.beginPath();c.ellipse(0,-r*.55,r*1.25,r*.28,0,0,6.28);c.fillStyle='#fff';c.fill();c.stroke();break;}
-    case 'cap':{c.beginPath();c.arc(0,-r*.35,r*.95,Math.PI,0);c.closePath();c.fillStyle='#fff';c.fill();c.stroke();
+      c.lineTo(r*.78,-r*.55);c.closePath();c.fillStyle=FL;c.fill();c.stroke();
+      c.beginPath();c.ellipse(0,-r*.55,r*1.25,r*.28,0,0,6.28);c.fillStyle=FL;c.fill();c.stroke();break;}
+    case 'cap':{c.beginPath();c.arc(0,-r*.35,r*.95,Math.PI,0);c.closePath();c.fillStyle=FL;c.fill();c.stroke();
       c.beginPath();c.moveTo(r*.2,-r*.4);c.lineTo(r*1.5,-r*.3);c.stroke();break;}
     case 'tophat':{c.fillStyle='#141414';c.fillRect(-r*.62,-r*1.75,r*1.24,r*1.05);
       c.beginPath();c.ellipse(0,-r*.7,r*1.15,r*.22,0,0,6.28);c.fill();break;}
@@ -533,15 +750,8 @@ function drawAcc(c,kind,r,lw){
 }
 function drawExpr(c,expr,cx,cy,r){
   if(!expr||!expr.strokes)return;
-  c.save();c.translate(cx,cy);c.scale(r,r);c.lineCap='round';c.lineJoin='round';
-  for(const s of expr.strokes){
-    if(!s.p||!s.p.length)continue;
-    const col=s.c||'#141414';c.strokeStyle=col;c.fillStyle=col;
-    const w=Math.max(.012,s.w||.14);c.lineWidth=w;
-    if(s.p.length===1){c.beginPath();c.arc(s.p[0][0],s.p[0][1],w*.55,0,6.28);c.fill();}
-    else{c.beginPath();c.moveTo(s.p[0][0],s.p[0][1]);
-      for(let i=1;i<s.p.length;i++)c.lineTo(s.p[i][0],s.p[i][1]);c.stroke();}
-  }
+  c.save();c.translate(cx,cy);
+  for(const s of expr.strokes)drawEl(c,s,r);
   c.restore();
 }
 /* head only, used by characters and by crowds */
@@ -556,7 +766,7 @@ function drawHeadGroup(c,cx,cy,r,ch,exprName,lwMul){
   c.restore();
 }
 function skeleton(pose){
-  const B=BODY,ln=rad(pose.lean||0);
+  const B=bodyOf(pose),ln=rad(pose.lean||0);
   const hip={x:0,y:-B.leg};
   const sh={x:hip.x+Math.sin(ln)*B.torso,y:hip.y-Math.cos(ln)*B.torso};
   const hc={x:sh.x+Math.sin(ln)*(B.neck+B.headR),y:sh.y-Math.cos(ln)*(B.neck+B.headR)};
@@ -568,8 +778,9 @@ function skeleton(pose){
 }
 function drawChar(c,inst,ch,opts){
   opts=opts||{};if(!ch)return;
-  const pose=POSES[inst.pose]||POSES.stand;const sk=skeleton(pose);
+  const pose=getPose(inst.pose);const sk=skeleton(pose);
   const lw=ch.lw;
+  const fill=ch.fill||'#fff';
   c.save();c.translate(inst.x,inst.y);c.rotate(rad(inst.rot||0));
   c.scale((inst.flip?-1:1)*(inst.scale||1),(inst.scale||1));
   c.lineCap='round';c.lineJoin='round';c.strokeStyle=ch.stroke||'#141414';c.lineWidth=lw;
@@ -582,20 +793,21 @@ function drawChar(c,inst,ch,opts){
   const order=(inst.flip?[['aR',pose.hR],['aL',pose.hL]]:[['aL',pose.hL],['aR',pose.hR]]);
   for(const[k,hk]of order){const a=sk[k];const ang=Math.atan2(a.hx-a.jx,a.hy-a.jy)*180/Math.PI;
     c.beginPath();c.moveTo(sk.sh.x,sk.sh.y);c.lineTo(a.jx,a.jy);c.lineTo(a.hx,a.hy);c.stroke();
-    drawHand(c,a.hx,a.hy,ang,hk,lw);}
+    drawHand(c,a.hx,a.hy,ang,hk,lw,fill);}
   // neck + head
-  c.beginPath();c.moveTo(sk.sh.x,sk.sh.y);c.lineTo(sk.hc.x,sk.hc.y+ (ch.head==='long'?BODY.headR*1.15:BODY.headR));c.stroke();
-  drawHeadGroup(c,sk.hc.x,sk.hc.y,BODY.headR,ch,inst.expr,lw/lw);
+  const headR=bodyOf(pose).headR;
+  c.beginPath();c.moveTo(sk.sh.x,sk.sh.y);c.lineTo(sk.hc.x,sk.hc.y+(ch.head==='long'?headR*1.15:headR));c.stroke();
+  drawHeadGroup(c,sk.hc.x,sk.hc.y,headR,ch,inst.expr,1); // 1 = "use the character's own line weight"
   c.restore();
   return sk;
 }
 function charBounds(inst,ch){ // local bbox around the feet anchor
-  const pose=POSES[inst.pose]||POSES.stand;const sk=skeleton(pose);
-  const r=BODY.headR*1.35;let xs=[sk.hip.x,sk.sh.x,sk.hc.x,sk.aL.hx,sk.aL.jx,sk.aR.hx,sk.aR.jx,
+  const pose=getPose(inst.pose);const sk=skeleton(pose);
+  const r=bodyOf(pose).headR*1.35;let xs=[sk.hip.x,sk.sh.x,sk.hc.x,sk.aL.hx,sk.aL.jx,sk.aR.hx,sk.aR.jx,
     sk.lL.hx,sk.lR.hx],ys=[0,sk.hip.y,sk.sh.y,sk.hc.y,sk.aL.hy,sk.aR.hy,sk.lL.hy,sk.lR.hy];
   xs.push(sk.hc.x-r,sk.hc.x+r);ys.push(sk.hc.y-r,sk.hc.y-r*1.6);
   let x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
-  const pad=BODY.headR*.5;return{x:x0-pad,y:y0-pad,w:(x1-x0)+pad*2,h:(y1-y0)+pad*2};
+  const pad=bodyOf(pose).headR*.5;return{x:x0-pad,y:y0-pad,w:(x1-x0)+pad*2,h:(y1-y0)+pad*2};
 }
 function instWorldBox(panel,inst,ch){
   const b=charBounds(inst,ch);const s=inst.scale||1;const f=inst.flip?-1:1;
@@ -607,6 +819,61 @@ function instWorldBox(panel,inst,ch){
   return{x:Math.min.apply(null,xs),y:Math.min.apply(null,ys),
     w:Math.max.apply(null,xs)-Math.min.apply(null,xs),h:Math.max.apply(null,ys)-Math.min.apply(null,ys)};
 }
+
+/* ---- stacking order -------------------------------------------------
+   Every art object carries a `z`. Props, crowds, characters and freehand
+   ink are all sorted by it before drawing, so an ink stroke placed behind
+   a figure really does stay behind it. Ties keep insertion order.
+   Bubbles/captions form their own layer above the art (speech should never
+   be buried under a stick figure) and are ordered among themselves.        */
+const ART_KINDS=['props','crowds','chars','ink'];
+function zOf(it){return it.z==null?0:it.z;}
+function panelZ(p,skip){let m=-1e9;for(const k of ART_KINDS.concat(['bubbles','texts']))
+  for(const it of p[k])if(it!==skip&&it.z!=null)m=Math.max(m,it.z);return m===-1e9?0:m;}
+function nextZ(p){return panelZ(p)+1;}
+function artLayers(p){
+  const out=[];
+  for(const pr of p.props)out.push({t:'prop',z:zOf(pr),i:0,o:pr});
+  for(const cr of p.crowds)out.push({t:'crowd',z:zOf(cr),i:1,o:cr});
+  for(const ci of p.chars)out.push({t:'char',z:zOf(ci),i:2,o:ci});
+  for(const s of p.ink)out.push({t:'ink',z:zOf(s),i:3,o:s});
+  out.sort((a,b)=>(a.z-b.z)||(a.i-b.i));
+  return out;}
+/* documents saved before z existed get a sensible order from array position */
+function normalizeZ(){for(const p of doc.panels){let z=0;
+  for(const k of ART_KINDS.concat(['bubbles','texts']))for(const it of p[k])if(it.z==null)it.z=z++;}}
+
+/* convert a shape to another kind, keeping its centre + colours and giving sensible defaults */
+function coerceShape(s,k){
+  const cx=s.cx!=null?s.cx:(s.x!=null?s.x+(s.bw||0)/2:(s.p&&s.p.length>1?(s.p[0][0]+s.p[1][0])/2:0));
+  const cy=s.cy!=null?s.cy:(s.y!=null?s.y+(s.bh||0)/2:(s.p&&s.p.length>1?(s.p[0][1]+s.p[1][1])/2:0));
+  for(const key of Object.keys(s))
+    if(!['id','z','c','w','fill','kind'].includes(key))delete s[key];
+  s.kind=k;s.cx=cx;s.cy=cy;
+  if(k==='circle'){s.rx=25;s.ry=25;}
+  else if(k==='ellipse'){s.rx=30;s.ry=18;}
+  else if(k==='rect'){s.x=cx-30;s.y=cy-20;s.bw=60;s.bh=40;s.r=0;}
+  else if(k==='line'){s.p=[[cx-30,cy],[cx+30,cy]];}
+  else if(k==='arc'){s.r=30;s.a0=0;s.a1=180;}
+  else if(k==='star'){s.r=30;s.points=5;s.inner=.45;}
+  else if(k==='poly'){s.r=30;s.sides=6;}
+  else if(k==='heart'){s.s=25;}}
+/* panel-space shape element (pixels, not head-normalised) — same families as face editor */
+function makePanelShape(kind,a,b){
+  const w=inkW,c=inkC,fl=inkUseF?inkFil:null,id=uid('ik');
+  const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
+  if(kind==='line')return{id,kind:'line',p:[[a[0],a[1]],[b[0],b[1]]],w,c};
+  if(kind==='circle')return{id,kind:'circle',cx,cy,rx:Math.abs(b[0]-a[0])/2,ry:Math.abs(b[1]-a[1])/2,w,c,fill:fl};
+  if(kind==='rect')return{id,kind:'rect',x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),
+    bw:Math.abs(b[0]-a[0]),bh:Math.abs(b[1]-a[1]),r:0,w,c,fill:fl};
+  if(kind==='arc'){const r=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    let a0=Math.atan2(a[1]-cy,a[0]-cx)*180/Math.PI,a1=Math.atan2(b[1]-cy,b[0]-cx)*180/Math.PI;
+    if(a1<a0)a1+=360;
+    return{id,kind:'arc',cx,cy,r,a0:Math.round(a0),a1:Math.round(a1),w,c};}
+  if(kind==='star')return{id,kind:'star',cx,cy,r:Math.hypot(b[0]-cx,b[1]-cy),points:5,inner:.45,w,c,fill:fl};
+  if(kind==='poly')return{id,kind:'poly',cx,cy,r:Math.hypot(b[0]-cx,b[1]-cy),sides:6,w,c,fill:fl};
+  if(kind==='heart')return{id,kind:'heart',cx,cy,s:Math.hypot(b[0]-cx,b[1]-cy)*.75,w,c,fill:fl};
+  return null;}
 
 /* ---------------- 8. bubbles / text ---------------- */
 function wrapLines(ctx,text,maxW){
@@ -660,16 +927,34 @@ function drawBubble(c,b){
   const m=bubbleMetrics(b),cx=b.x+b.w/2,cy=b.y+m.h/2;
   const smooth=b.shape!=='rect'&&b.shape!=='caption';
   const jit=b.wobble?Math.min(b.w,b.h)*.045:0;
-  const pts=shapePts(b.shape==='caption'?'rect':(b.shape||'oval'),b.w,m.h,b.radius==null?Math.min(b.w,m.h)*(b.shape==='thought'?.42:.6):b.radius,b.seed||7,jit);
-  // tail
+  const pts=shapePts(b.shape==='caption'?'rect':(b.shape||'oval'),b.w,m.h,
+    b.radius==null?(b.shape==='rect'?10:(b.shape==='thought'?Math.min(b.w,m.h)*.42:Math.min(b.w,m.h)*.6)):b.radius,b.seed||7,jit);
+  // tail: tapered horn that leaves the bubble edge, reach clamped so it never spears the panel
   if(b.tail!==false&&b.tx!=null&&b.ty!=null){
-    const dx=b.tx-cx,dy=b.ty-cy,d=Math.hypot(dx,dy)||1;
-    const ex=cx+dx/d*Math.min(b.w,m.h)*.42,ey=cy+dy/d*Math.min(b.w,m.h)*.42;
-    const nx=-dy/d,ny=dx/d,tw=Math.max(8,(b.size||22)*.55);
-    c.beginPath();c.moveTo(ex+nx*tw,ey+ny*tw);c.lineTo(b.tx,b.ty);c.lineTo(ex-nx*tw,ey-ny*tw);c.closePath();
+    const hw2=b.w/2,hh2=m.h/2;
+    let dx=b.tx-cx,dy=b.ty-cy,d=Math.hypot(dx,dy);
+    if(d<1){dx=0;dy=1;d=1;}
+    const ux=dx/d,uy=dy/d;
+    /* reach is NOT clamped: the drawn tip lands exactly on the handle you dragged,
+       otherwise the tail lags behind the cursor and pulling left feels impossible */
+    const reach=d;
+    const tEdge=Math.min(hw2/(Math.abs(ux)||1e-6),hh2/(Math.abs(uy)||1e-6));
+    const bx=cx+ux*Math.min(tEdge*.99,reach),by=cy+uy*Math.min(tEdge*.99,reach);
+    const tx2=cx+ux*reach,ty2=cy+uy*reach;
+    const baseW=Math.max(12,(b.size||22)*1.15),nx=-uy,ny=ux;
+    const p1=[bx+nx*baseW/2,by+ny*baseW/2],p2=[bx-nx*baseW/2,by-ny*baseW/2];
+    const bow=reach*.07;
+    c.beginPath();c.moveTo(p1[0],p1[1]);
+    c.quadraticCurveTo((p1[0]+tx2)/2+nx*bow,(p1[1]+ty2)/2+ny*bow,tx2,ty2);
+    c.quadraticCurveTo((p2[0]+tx2)/2-nx*bow,(p2[1]+ty2)/2-ny*bow,p2[0],p2[1]);
+    c.closePath();
     c.fillStyle=b.bg||'#fff';c.fill();
     c.strokeStyle=b.border||'#141414';c.lineWidth=b.lw==null?4:b.lw;c.lineJoin='round';
-    c.beginPath();c.moveTo(ex+nx*tw,ey+ny*tw);c.lineTo(b.tx,b.ty);c.lineTo(ex-nx*tw,ey-ny*tw);c.stroke();
+    // only the two outer edges get inked; the base is covered by the bubble body
+    c.beginPath();c.moveTo(p1[0],p1[1]);
+    c.quadraticCurveTo((p1[0]+tx2)/2+nx*bow,(p1[1]+ty2)/2+ny*bow,tx2,ty2);
+    c.quadraticCurveTo((p2[0]+tx2)/2-nx*bow,(p2[1]+ty2)/2-ny*bow,p2[0],p2[1]);
+    c.stroke();
   }
   pathFrom(c,pts,cx,cy,smooth);
   c.fillStyle=b.bg||'#fff';c.fill();
@@ -704,6 +989,16 @@ function drawTextObj(c,t){
   return m;
 }
 
+/* approximate world position of a character's head - used to aim bubble tails */
+function facePoint(panel,inst){
+  const ch=doc.chars[inst.charId];if(!ch)return null;
+  const pose=getPose(inst.pose);const sk=skeleton(pose);const s=inst.scale||1,f=inst.flip?-1:1;
+  const X=sk.hc.x*s*f,Y=(sk.hc.y-bodyOf(pose).headR)*s,a=rad(inst.rot||0);
+  return[panel.x+inst.x+X*Math.cos(a)-Y*Math.sin(a),panel.y+inst.y+X*Math.sin(a)+Y*Math.cos(a)];}
+function nearestFace(panel,x,y){let best=null,bd=1e18;
+  for(const ci of panel.chars){const pt=facePoint(panel,ci);if(!pt)continue;
+    const d=Math.hypot(pt[0]-x,pt[1]-y);if(d<bd){bd=d;best=pt;}}return best;}
+
 /* ---------------- 9. crowd ---------------- */
 function drawCrowd(c,cr,chars){
   const R=rnd(cr.seed||3);const cols=Math.max(1,cr.cols|0),rows=Math.max(1,cr.rows|0);
@@ -715,31 +1010,34 @@ function drawCrowd(c,cr,chars){
     const cx=cr.x+(i+.5)*cw+jx,cy=cr.y+(r+.5)*chh+jy;
     const rad0=Math.min(cw,chh)*.46*(.78+R()*.4);
     const expr=Array.isArray(cr.expr)?cr.expr[Math.floor(R()*cr.expr.length)]:(cr.expr||'neutral');
-    drawHeadGroup(c,cx,cy,rad0,ch,expr,rad0/BODY.headR*.9);
+    drawHeadGroup(c,cx,cy,rad0,ch,expr,rad0/bodyOf(cr).headR*.9);
   }
 }
 
 /* ---------------- 10. document state ---------------- */
-let doc=null,cam={x:0,y:0,z:1},sel=null,tool='select',hist=[],fut=[],libCharId=null,propTool=null,showGrid=true;
+let doc=null,cam={x:0,y:0,z:1},sel=null,tool='select',hist=[],fut=[],libCharId=null,propTool=null,lastProp=null,
+  showGrid=true,noLabels=false;
 let view={w:800,h:600,dpr:1};
 const cv=$('#cv'),ctx=cv.getContext('2d');
 
 function newDoc(title){
-  return{v:1,title:title||'Untitled comic',bg:'#ffffff',grid:true,chars:{},panels:[],notes:''};
+  return{v:1,title:title||'Untitled comic',bg:'#ffffff',grid:true,showLabels:true,chars:{},panels:[],notes:''};
 }
 function seedChars(d){for(const c of builtinChars())d.chars[c.id]=c;}
 function mkPanel(o){return Object.assign({id:uid('pn'),name:'Panel',x:0,y:0,w:520,h:390,bg:'#ffffff',
   border:'#141414',lw:6,radius:8,showBorder:true,props:[],crowds:[],chars:[],ink:[],bubbles:[],texts:[]},o||{});}
-function mkInst(charId,o){const ch=doc.chars[charId];const e=(ch&&ch.exprs&&Object.keys(ch.exprs)[0])||'neutral';
-  return Object.assign({id:uid('ci'),charId:charId,expr:e,pose:'stand',x:0,y:0,scale:1,rot:0,flip:false},o||{});}
+function mkInst(charId,o){const ch=doc.chars[charId];
+  const names=ch&&ch.exprs?Object.keys(ch.exprs):[];
+  const e=(ch&&ch.defExpr&&ch.exprs[ch.defExpr])?ch.defExpr:(names[0]||'neutral');
+  return Object.assign({id:uid('ci'),charId:charId,expr:e,pose:'stand',x:0,y:0,scale:1,rot:0,flip:false,z:0},o||{});}
 function mkBubble(o){return Object.assign({id:uid('bb'),shape:'oval',text:'…',size:22,weight:700,x:0,y:0,w:220,h:90,
   auto:true,pad:14,lh:1.28,bg:'#ffffff',border:'#141414',color:'#141414',lw:4,radius:null,tail:true,tx:null,ty:null,
   wobble:false,seed:(Math.random()*9999)|0},o||{});}
 function mkText(o){return Object.assign({id:uid('tx'),text:'CAPTION',size:34,weight:900,face:'cond',x:0,y:0,maxW:480,
   lh:1.15,color:'#141414',align:'center',bg:'',pad:10},o||{});}
-function mkProp(kind,o){return Object.assign({id:uid('pr'),kind:kind,x:0,y:0,w:160,h:120,color:'#141414',lw:5,flip:false},o||{});}
+function mkProp(kind,o){return Object.assign({id:uid('pr'),kind:kind,x:0,y:0,w:160,h:120,color:'#141414',fill:'',lw:5,flip:false,z:0},o||{});}
 function mkCrowd(o){return Object.assign({id:uid('cr'),x:0,y:0,w:400,h:260,cols:8,rows:5,charIds:[],
-  expr:'angry',jitter:.3,seed:(Math.random()*9999)|0,outlineOnly:true},o||{});}
+  expr:'angry',jitter:.3,seed:(Math.random()*9999)|0,outlineOnly:true,z:0},o||{});}
 function panelAt(wx,wy){for(let i=doc.panels.length-1;i>=0;i--){const p=doc.panels[i];
   if(wx>=p.x&&wx<=p.x+p.w&&wy>=p.y&&wy<=p.y+p.h)return p;}return null;}
 function findItem(id){if(!id)return null;
@@ -803,24 +1101,38 @@ function drawPanel(c,p){
   rrPath(c,p.x,p.y,p.w,p.h,p.radius||0);c.fillStyle=p.bg||'#fff';c.fill();
   c.save();rrPath(c,p.x,p.y,p.w,p.h,p.radius||0);c.clip();
   c.translate(p.x,p.y);
-  for(const pr of p.props){c.save();c.translate(pr.x,pr.y);if(pr.flip)c.scale(-1,1);drawProp(c,pr.kind,pr.w,pr.h,pr.color,pr.lw);c.restore();}
-  for(const cr of p.crowds)drawCrowd(c,cr,doc.chars);
-  for(const inst of p.chars)drawChar(c,inst,doc.chars[inst.charId]);
-  for(const s of p.ink)drawInk(c,s);
+  for(const e of artLayers(p)){
+    if(e.t==='prop'){c.save();c.translate(e.o.x,e.o.y);if(e.o.flip)c.scale(-1,1);
+      drawProp(c,e.o.kind,e.o.w,e.o.h,e.o.color,e.o.lw,e.o.fill);c.restore();}
+    else if(e.t==='crowd')drawCrowd(c,e.o,doc.chars);
+    else if(e.t==='char')drawChar(c,e.o,doc.chars[e.o.charId]);
+    else drawInk(c,e.o);
+  }
   c.restore();
-  for(const b of p.bubbles)drawBubble(c,Object.assign({},b,{x:b.x+p.x,y:b.y+p.y}));
-  for(const t of p.texts)drawTextObj(c,Object.assign({},t,{x:t.x+p.x,y:t.y+p.y}));
+  /* tail coords are stored relative to the PANEL, so they must be shifted along
+     with the bubble itself - comparing panel-relative tx/ty against a world-space
+     bubble centre made every tail swing toward the panel origin ("drifts right") */
+  for(const b of p.bubbles){
+    const o=Object.assign({},b,{x:b.x+p.x,y:b.y+p.y}); // copy first, then shift
+    if(b.tx!=null)o.tx=b.tx+p.x;
+    if(b.ty!=null)o.ty=b.ty+p.y;
+    drawBubble(c,o);
+  }
+  for(const t of p.texts) drawTextObj(c,Object.assign({},t,{x:t.x+p.x,y:t.y+p.y}));
   if(p.showBorder!==false){rrPath(c,p.x,p.y,p.w,p.h,p.radius||0);c.strokeStyle=p.border||'#141414';c.lineWidth=p.lw||0;c.stroke();}
-  // label
-  if(p.name){c.font='600 13px '+FONT;c.fillStyle='rgba(120,130,150,.9)';c.textAlign='left';c.textBaseline='alphabetic';
-    c.fillText(p.name,p.x+2,p.y-6);}
+  // label (skipped on export when titles are off)
+  if(p.name&&!noLabels&&doc.showLabels!==false){c.font='600 13px '+FONT;c.fillStyle='rgba(120,130,150,.9)';
+    c.textAlign='left';c.textBaseline='alphabetic';c.fillText(p.name,p.x+2,p.y-6);}
   c.restore();
 }
-function drawInk(c,s){c.save();c.strokeStyle=s.c||'#141414';c.lineWidth=s.w||4;c.lineCap='round';c.lineJoin='round';
+function drawInk(c,s){
+  if(s.kind&&s.kind!=='path'){drawEl(c,s,1);return;} // vector shapes reuse the face-editor renderer at pixel scale
+  c.save();c.strokeStyle=s.c||'#141414';c.lineWidth=s.w||4;c.lineCap='round';c.lineJoin='round';
   if(s.p.length===1){c.beginPath();c.arc(s.p[0][0],s.p[0][1],(s.w||4)/2,0,6.28);c.fillStyle=s.c||'#141414';c.fill();}
   else{c.beginPath();c.moveTo(s.p[0][0],s.p[0][1]);for(let i=1;i<s.p.length;i++)c.lineTo(s.p[i][0],s.p[i][1]);c.stroke();}
   c.restore();}
-function inkBounds(s){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of s.p){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);
+function inkBounds(s){if(s.kind&&s.kind!=='path')return elBox(s);
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of s.p){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);
   x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}const m=(s.w||4);return{x:x0-m,y:y0-m,w:x1-x0+m*2,h:y1-y0+m*2};}
 function crowdBounds(cr){return{x:cr.x,y:cr.y,w:cr.w,h:cr.h};}
 function propBounds(pr){return{x:pr.x-pr.w/2,y:pr.y-pr.h/2,w:pr.w,h:pr.h};}
@@ -842,9 +1154,20 @@ function drawSelBox(c){
   const hs=7/cam.z;
   for(const h of handlesOf(b)){c.fillStyle='#4da3ff';c.fillRect(h[0]-hs/2,h[1]-hs/2,hs,hs);
     c.strokeStyle='#fff';c.lineWidth=1/cam.z;c.strokeRect(h[0]-hs/2,h[1]-hs/2,hs,hs);}
+  // tail tip handle
+  const t=tailPoint(f);
+  if(t){c.strokeStyle='#ffcf4d';c.lineWidth=1.2/cam.z;c.setLineDash([3/cam.z,3/cam.z]);
+    c.beginPath();c.moveTo(b.x+b.w/2,b.y+b.h/2);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([]);
+    c.beginPath();c.arc(t[0],t[1],6/cam.z,0,6.28);c.fillStyle='#ffcf4d';c.fill();
+    c.strokeStyle='#141414';c.lineWidth=1.2/cam.z;c.stroke();}
   c.restore();
 }
 function handlesOf(b){return[[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]];}
+/* the speech-bubble tail tip is a free handle of its own */
+function tailPoint(f){if(!f||f.key!=='bubbles')return null;const b=f.item;
+  if(!b.tail||b.tx==null||b.ty==null)return null;return[f.panel.x+b.tx,f.panel.y+b.ty];}
+function hitTail(wx,wy){const f=sel&&findItem(sel.id);const t=tailPoint(f);if(!t)return false;
+  return Math.hypot(wx-t[0],wy-t[1])<Math.max(13,15/cam.z);}
 function hitHandle(wx,wy){
   if(!sel)return -1;const f=findItem(sel.id);if(!f)return -1;
   const b=itemBox(f.panel,f.key,f.item);const pad=4/cam.z,r=9/cam.z;
@@ -870,7 +1193,7 @@ function pick(wx,wy){
 
 /* ---------------- 15. interaction ---------------- */
 let drag=null,spaceDown=false,editing=null;
-function setTool(t){tool=t;propTool=null;$$('#toolGrid .tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
+function setTool(t){tool=t;if(t!=='prop')propTool=null;$$('#toolGrid .tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
   $('#toolHint').textContent=TOOL_HINT[t]||'';cv.style.cursor=t==='pan'?'grab':(t==='select'?'default':'crosshair');
   $$('#propList .chip').forEach(b=>b.classList.remove('on'));}
 const TOOL_HINT={select:'Click to select · drag empty space to pan · double-click text to edit',
@@ -885,6 +1208,8 @@ cv.addEventListener('pointerdown',e=>{
   const pan=e.button===1||e.button===2||spaceDown||tool==='pan';
   if(pan){drag={mode:'pan',sx,sy,cx:cam.x,cy:cam.y};cv.style.cursor='grabbing';return;}
   if(tool==='select'){
+    if(hitTail(wx,wy)){const f=findItem(sel.id);beginSnap();
+      drag={mode:'tail',start:[wx,wy],orig:{tx:f.item.tx,ty:f.item.ty},id:f.item.id};return;}
     const h=hitHandle(wx,wy);
     if(h>=0){const f=findItem(sel.id);drag={mode:'handle',hi:h,start:[wx,wy],orig:clone(f.item),key:f.key,panel:f.panel};beginSnap();return;}
     const hit=pick(wx,wy);
@@ -901,29 +1226,42 @@ cv.addEventListener('pointerdown',e=>{
     sel={id:t.id,key:'texts'};setTool('select');buildInspector();draw();return;}
   if(tool==='char'){const p=panelAt(wx,wy);if(!p)return toast('click inside a panel to place a character');
     if(!libCharId)libCharId=Object.keys(doc.chars)[0];snap();
-    const inst=mkInst(libCharId,{x:wx-p.x,y:wy-p.y});p.chars.push(inst);sel={id:inst.id,key:'chars'};
+    const inst=mkInst(libCharId,{x:wx-p.x,y:wy-p.y});inst.z=nextZ(p);p.chars.push(inst);sel={id:inst.id,key:'chars'};
     buildInspector();draw();return;}
-  if(tool==='prop'){if(!propTool)return toast('pick a prop from the left column first');
+  if(tool==='prop'){const kind=propTool||lastProp;
+    if(!kind)return toast('pick a prop from the left column first');
     const p=panelAt(wx,wy);if(!p)return toast('click inside a panel to place a prop');snap();
-    const pr=mkProp(propTool,{x:wx-p.x,y:wy-p.y});p.props.push(pr);sel={id:pr.id,key:'props'};buildInspector();draw();return;}
-  if(tool==='draw'||tool==='erase'){
-    const p=panelAt(wx,wy);if(!p)return;
-    if(tool==='erase'){snap();drag={mode:'erase',panel:p};eraseAt(wx,wy,p);return;}
-    snap();drag={mode:'ink',panel:p,stroke:{p:[[wx-p.x,wy-p.y]],w:inkW,c:inkC}};p.ink.push(drag.stroke);return;}
+    const pr=mkProp(kind,{x:wx-p.x,y:wy-p.y,color:propCol,fill:propUseF?propFil:''});pr.z=nextZ(p);
+    p.props.push(pr);sel={id:pr.id,key:'props'};buildInspector();draw();return;}
+  if(tool==='erase'){const p=panelAt(wx,wy);if(!p)return;snap();drag={mode:'erase',panel:p};eraseAt(wx,wy,p);return;}
+  if(tool==='draw'){const p=panelAt(wx,wy);if(!p)return toast('draw inside a panel first');
+    if(panelShape==='path'){snap();drag={mode:'ink',panel:p,stroke:{id:uid('ik'),p:[[wx-p.x,wy-p.y]],w:inkW,c:inkC,z:nextZ(p)}};
+      p.ink.push(drag.stroke);return;}
+    snap();drag={mode:'newShape',panel:p,start:[wx-p.x,wy-p.y],gh:null};return;}
 });
-let inkW=6,inkC='#141414';
-function eraseAt(wx,wy,p){const rad0=14/cam.z;
-  for(let i=p.ink.length-1;i>=0;i--){const s=p.ink[i];for(const pt of s.p){
-    if(Math.hypot(pt[0]-(wx-p.x),pt[1]-(wy-p.y))<rad0+(s.w||4)){p.ink.splice(i,1);draw();return;}}}}
+let inkW=6,inkC='#141414',propCol='#141414',propFil='#ffffff',propUseF=false,
+  panelShape='path',inkUseF=false,inkFil='#ffcf4d';
+function eraseAt(wx,wy,p){const rad0=14/cam.z,lx=wx-p.x,ly=wy-p.y;
+  for(let i=p.ink.length-1;i>=0;i--){const s=p.ink[i];
+    if(s.kind&&s.kind!=='path'){const bb=elBox(s);
+      if(lx>=bb.x-rad0&&lx<=bb.x+bb.w+rad0&&ly>=bb.y-rad0&&ly<=bb.y+bb.h+rad0){p.ink.splice(i,1);draw();return;}continue;}
+    for(const pt of s.p){
+    if(Math.hypot(pt[0]-lx,pt[1]-ly)<rad0+(s.w||4)){p.ink.splice(i,1);draw();return;}}}}
 function nearestPanel(wx,wy){let best=null,bd=1e18;for(const p of doc.panels){
   const dx=Math.max(p.x-wx,0,wx-(p.x+p.w)),dy=Math.max(p.y-wy,0,wy-(p.y+p.h));const d=dx*dx+dy*dy;
   if(d<bd){bd=d;best=p;}}return best;}
 cv.addEventListener('pointermove',e=>{
   const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;const[wx,wy]=s2w(sx,sy);
   if(!drag){
-    if(tool==='select'){const h=hitHandle(wx,wy);cv.style.cursor=h>=0?(h===0||h===3?'nwse-resize':'nesw-resize'):
-      (pick(wx,wy)?'move':'default');}
+    if(tool==='select'){const h=hitHandle(wx,wy);
+      cv.style.cursor=hitTail(wx,wy)?'move':(h>=0?(h===0||h===3?'nwse-resize':'nesw-resize'):
+      (pick(wx,wy)?'move':'default'));}
     return;}
+  if(drag){
+    if(drag.mode==='tail'){const f=findItem(drag.id);if(!f)return;
+      f.item.tx=Math.round(drag.orig.tx+(wx-drag.start[0]));
+      f.item.ty=Math.round(drag.orig.ty+(wy-drag.start[1]));
+      buildInspectorValues();draw();return;}}
   if(drag.mode==='pan'){cam.x=drag.cx-(sx-drag.sx)/cam.z;cam.y=drag.cy-(sy-drag.sy)/cam.z;draw();return;}
   if(drag.mode==='move'){const f=findItem(drag.id);if(!f)return;const it=f.item;const o=drag.orig;
     const dx=wx-drag.start[0],dy=wy-drag.start[1];
@@ -932,7 +1270,8 @@ cv.addEventListener('pointermove',e=>{
     else if(f.key==='bubbles'){it.x=o.x+dx;it.y=o.y+dy;}
     else if(f.key==='texts'){it.x=o.x+dx;it.y=o.y+dy;}
     else if(f.key==='crowds'||f.key==='props'){it.x=o.x+dx;it.y=o.y+dy;}
-    else if(f.key==='ink'){for(let i=0;i<it.p.length;i++){it.p[i]=[o.p[i][0]+dx,o.p[i][1]+dy];}}
+    else if(f.key==='ink'){if(it.kind&&it.kind!=='path'){Object.assign(it,clone(o));translateEl(it,dx,dy);}
+      else{for(let i=0;i<it.p.length;i++){it.p[i]=[o.p[i][0]+dx,o.p[i][1]+dy];}}}
     draw();return;}
   if(drag.mode==='handle'){const f=findItem(sel.id);if(!f)return;const it=f.item,o=drag.orig;
     const dx=wx-drag.start[0],dy=wy-drag.start[1];const hi=drag.hi;
@@ -946,12 +1285,21 @@ cv.addEventListener('pointermove',e=>{
       if(hi===0){it.x=o.x+dx;it.w=Math.max(50,o.w-dx);}if(hi===1){it.y=o.y+dy;it.w=Math.max(50,o.w-dx);}
       if(hi===2){it.x=o.x+dx;it.h=Math.max(30,o.h-dy);}if(hi===3){it.y=o.y+dy;it.h=Math.max(30,o.h-dy);}}
     else if(f.key==='texts'){it.size=clamp(Math.round(o.size+(hi>=2?dy:-dy)*.5),8,200);}
+    else if(f.key==='ink'&&it.kind&&it.kind!=='path'){ // vector shapes: drag a corner to resize around the centre
+      const cxw=f.panel.x+(it.cx!=null?it.cx:0),cyw=f.panel.y+(it.cy!=null?it.cy:0);
+      const dist=Math.hypot(wx-cxw,wy-cyw);
+      if(it.kind==='rect'){it.bw=Math.max(4,Math.abs(wx-(f.panel.x+it.x)));it.bh=Math.max(4,Math.abs(wy-(f.panel.y+it.y)));}
+      else if(it.kind==='line'){/* endpoints: move the tool instead */}
+      else if(it.kind==='circle'||it.kind==='ellipse'){it.rx=Math.max(2,Math.abs(wx-cxw));it.ry=Math.max(2,Math.abs(wy-cyw));}
+      else if(it.kind==='heart')it.s=Math.max(2,dist*.75);
+      else it.r=Math.max(2,dist);}
     else if(f.key==='props'||f.key==='crowds'){const k=1+((hi===1||hi===3)?dx:-dx)/Math.max(20,o.w);
       it.w=Math.max(20,o.w*k);it.h=Math.max(20,o.h*(1+((hi>=2)?dy:-dy)/Math.max(20,o.h)));}
     buildInspectorValues();draw();return;}
   if(drag.mode==='newPanel'){const p=previewRect(drag.start,[wx,wy]);drawGhost(p);ghost=p;return;}
   if(drag.mode==='newBubble'){ghost={k:'bb',...rectOf(drag.start,[wx,wy])};drawGhost(ghost);return;}
   if(drag.mode==='newCrowd'){ghost={k:'cr',...rectOf(drag.start,[wx,wy])};drawGhost(ghost);return;}
+  if(drag.mode==='newShape'){drag.gh=makePanelShape(panelShape,drag.start,[wx-drag.panel.x,wy-drag.panel.y]);draw();return;}
   if(drag.mode==='ink'){const st=drag.stroke;const lx=st.p[st.p.length-1];
     if(Math.hypot(wx-drag.panel.x-lx[0],wy-drag.panel.y-lx[1])>2/cam.z){st.p.push([wx-drag.panel.x,wy-drag.panel.y]);draw();}return;}
   if(drag.mode==='erase'){eraseAt(wx,wy,drag.panel);return;}
@@ -963,9 +1311,16 @@ function drawGhost(g){ghost=g;draw();}
 render=function(){_renderBase();if(ghost){const c=ctx;c.save();c.setTransform(view.dpr,0,0,view.dpr,0,0);
   c.strokeStyle='#4da3ff';c.lineWidth=2;c.setLineDash([6,4]);
   c.strokeRect(ghost.x*cam.z+view.w/2-cam.x*cam.z,ghost.y*cam.z+view.h/2-cam.y*cam.z,ghost.w*cam.z,ghost.h*cam.z);
-  c.restore();}};
+  c.restore();}
+  if(drag&&drag.mode==='newShape'&&drag.gh){const c=ctx;c.save();c.setTransform(view.dpr,0,0,view.dpr,0,0);
+    c.translate(view.w/2,view.h/2);c.scale(cam.z,cam.z);c.translate(-cam.x,-cam.y);
+    c.translate(drag.panel.x,drag.panel.y);drawEl(c,drag.gh,1);c.restore();}};
 cv.addEventListener('pointerup',e=>{
   const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;const[wx,wy]=s2w(sx,sy);
+  if(drag&&drag.mode==='newShape'){const p=drag.panel;let el=drag.gh;
+    if(!el)el=makePanelShape(panelShape,[drag.start[0]-20,drag.start[1]-20],[drag.start[0]+20,drag.start[1]+20]); // click = default size
+    el.z=nextZ(p);p.ink.push(el);sel={id:el.id,key:'ink'};
+    drag=null;buildInspector();endSnap();draw();return;}
   if(drag&&(drag.mode==='newPanel')){const rc=rectOf(drag.start,[wx,wy]);
     if(rc.w>20&&rc.h>20){snap();const p=mkPanel({x:Math.round(rc.x),y:Math.round(rc.y),w:Math.round(rc.w),h:Math.round(rc.h),
       name:'Panel '+(doc.panels.length+1)});doc.panels.push(p);sel={id:p.id,key:'panel'};buildLibrary();}
@@ -974,7 +1329,9 @@ cv.addEventListener('pointerup',e=>{
     if(rc.w>30&&rc.h>20){snap();const p=panelAt(wx,wy)||nearestPanel(wx,wy);
       const b=mkBubble({x:Math.round(rc.x-p.x),y:Math.round(rc.y-p.y),w:Math.round(Math.max(rc.w,120)),
         h:Math.round(Math.max(rc.h,60)),text:'Insert text here'});
-      b.tx=rc.x-p.x+rc.w/2;b.ty=rc.y-p.y+rc.h+70;p.bubbles.push(b);sel={id:b.id,key:'bubbles'};setTool('select');
+      b.tx=rc.x-p.x+rc.w/2;b.ty=rc.y-p.y+rc.h+70;p.bubbles.push(b);
+      const fp=nearestFace(p,wx,wy); // aim the tail at the closest face when there is one
+      if(fp){b.tx=Math.round(clamp(fp[0]-p.x,-40,p.w+40));b.ty=Math.round(clamp(fp[1]-p.y,-60,p.h+120));}sel={id:b.id,key:'bubbles'};setTool('select');
       buildInspector();draw();openTextEditor(b,p);}
     ghost=null;drag=null;return;}
   if(drag&&drag.mode==='newCrowd'){const rc=rectOf(drag.start,[wx,wy]);
@@ -983,8 +1340,7 @@ cv.addEventListener('pointerup',e=>{
       const cr=mkCrowd({x:Math.round(rc.x-p.x),y:Math.round(rc.y-p.y),w:Math.round(rc.w),h:Math.round(rc.h),
         cols:Math.max(2,Math.round(rc.w/60)),rows:Math.max(2,Math.round(rc.h/60)),
         charIds:ids.length?ids:Object.keys(doc.chars).slice(0,2)});
-      p.crowds.push(cr);sel={id:cr.id,key:'crowds'};setTool('select');buildInspector();draw();}
-    ghost=null;drag=null;return;}
+      p.crowds.push(cr);sel={id:cr.id,key:'crowds'};setTool('select');buildInspector();draw();}    ghost=null;drag=null;return;}
   if(drag&&drag.mode==='ink'&&drag.stroke.p.length<2){drag.stroke.p=[[drag.stroke.p[0][0],drag.stroke.p[0][1]]];}
   ghost=null;drag=null;buildInspector();draw();endSnap();
 });
@@ -1019,8 +1375,9 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;setTool(tool);}});
 window.addEventListener('resize',resize);
 function nudge(k,d){const f=sel&&findItem(sel.id);if(!f)return;snap();const it=f.item;
-  if(f.key==='ink'){for(let i=0;i<it.p.length;i++){it.p[i][0]+=k==='ArrowLeft'?-d:k==='ArrowRight'?d:0;
-    it.p[i][1]+=k==='ArrowUp'?-d:k==='ArrowDown'?d:0;}}
+  const kdx=k==='ArrowLeft'?-d:k==='ArrowRight'?d:0,kdy=k==='ArrowUp'?-d:k==='ArrowDown'?d:0;
+  if(f.key==='ink'){if(it.kind&&it.kind!=='path')translateEl(it,kdx,kdy);
+    else for(let i=0;i<it.p.length;i++){it.p[i][0]+=kdx;it.p[i][1]+=kdy;}}
   else{if(k==='ArrowLeft')it.x-=d;if(k==='ArrowRight')it.x+=d;if(k==='ArrowUp')it.y-=d;if(k==='ArrowDown')it.y+=d;}
   draw();saveLocal();}
 function deleteSel(){const f=sel&&findItem(sel.id);if(!f)return;snap();
@@ -1047,12 +1404,34 @@ function buildTools(){const g=$('#toolGrid');g.innerHTML='';
   // brush controls injected under tools
   const sec=document.createElement('div');sec.className='bd';sec.style.borderTop='1px solid var(--ln)';
   sec.innerHTML='<div class="row"><label class="f" style="flex:1"><span>Ink brush</span><input type="range" id="inkSize" min="1" max="40" value="6"></label>'+
-    '<input type="color" id="inkColor" value="#141414" style="width:44px"></div>';
+    '<input type="color" id="inkColor" value="#141414" style="width:44px"></div>'+
+    '<div class="row wrap"><label class="chk"><input type="checkbox" id="propUseFill"><span>fill props</span></label>'+
+    '<input type="color" id="propColor" value="#141414" style="width:44px" title="Outline colour for new props">'+
+    '<input type="color" id="propFill" value="#ffffff" style="width:44px" title="Fill colour for new props"></div>'+
+    '<div class="hint">New props pick up these two colours.</div>';
   $('#toolGrid').parentElement.parentElement.appendChild(sec);
-  $('#inkSize').oninput=e=>{inkW=+e.target.value;};$('#inkColor').oninput=e=>{inkC=e.target.value;};}
+  $('#inkSize').oninput=e=>{inkW=+e.target.value;};$('#inkColor').oninput=e=>{inkC=e.target.value;};
+  $('#propColor').oninput=e=>{propCol=e.target.value;if(propTool)$$('#propList .chip.on').forEach(b=>{});};
+  $('#propFill').oninput=e=>{propFil=e.target.value;};
+  $('#propUseFill').onchange=e=>{propUseF=e.target.checked;};
+  // shape tools for the draw tool — same families as the face editor
+  const SHP=[['path','✎','Free draw'],['circle','◯','Ellipse'],['rect','▭','Rectangle'],['line','╱','Straight line'],
+    ['arc','◠','Arc'],['star','★','Star'],['poly','⬡','Polygon'],['heart','♥','Heart']];
+  const sb=document.createElement('div');sb.className='ptools';sb.id='pShapes';
+  for(const[k,g,t]of SHP){const b=document.createElement('button');b.className='vt'+(k==='path'?' on':'');
+    b.textContent=g;b.title=t;
+    b.onclick=()=>{panelShape=k;$$('#pShapes .vt').forEach(x=>x.classList.toggle('on',x===b));};sb.appendChild(b);}
+  sec.appendChild(sb);
+  const fr=document.createElement('div');fr.className='row wrap';
+  fr.innerHTML='<label class="chk"><input type="checkbox" id="inkUseFill"><span>fill shapes</span></label>'+
+    '<input type="color" id="inkFill" value="#ffcf4d" style="width:44px" title="Fill colour for shapes">';
+  sec.appendChild(fr);
+  $('#inkUseFill').onchange=e=>{inkUseF=e.target.checked;};
+  $('#inkFill').oninput=e=>{inkFil=e.target.value;};}
 function buildProps(){const p=$('#propList');p.innerHTML='';
   for(const k of PROP_KINDS){const b=document.createElement('button');b.className='chip';b.textContent=k;b.dataset.k=k;
-    b.onclick=()=>{propTool=k;setTool('prop');$$('#propList .chip').forEach(x=>x.classList.toggle('on',x.dataset.k===k));};
+    b.onclick=()=>{setTool('prop');propTool=k;lastProp=k; // setTool runs first: it must not wipe propTool
+      $$('#propList .chip').forEach(x=>x.classList.toggle('on',x.dataset.k===k));};
     p.appendChild(b);}}
 function buildLibrary(){const l=$('#libList');l.innerHTML='';
   if(!libCharId||!doc.chars[libCharId])libCharId=Object.keys(doc.chars)[0];
@@ -1063,18 +1442,23 @@ function buildLibrary(){const l=$('#libList');l.innerHTML='';
     const ex=Object.keys(ch.exprs)[0]||'neutral';
     drawHeadGroup(cc,34,36,20,ch,ex,.55);
     const nm=document.createElement('div');nm.className='nm';nm.textContent=ch.name;
-    d.append(c,nm);
-    d.onclick=()=>{libCharId=id;buildLibrary();if(tool!=='char')setTool('char');};
+    const eb=document.createElement('button');eb.className='btn sm';eb.textContent='✎';eb.title='Edit '+ch.name;
+    eb.style.cssText='padding:2px 8px;margin-left:auto';
+    eb.onclick=e=>{e.stopPropagation();openCharEditor(id);};
+    d.append(c,nm,eb);
+    d.onclick=e=>{if(e.shiftKey||e.altKey){openCharEditor(id);return;} // shift-click also opens the editor
+      libCharId=id;buildLibrary();if(tool!=='char')setTool('char');};
+    d.title=ch.name+' — click to select, ✎ to edit';
     l.appendChild(d);}
   $('#btnAddChar').disabled=false;}
 function addChar(){const ch=mkChar('New guy '+Object.keys(doc.chars).length);doc.chars[ch.id]=ch;libCharId=ch.id;
-  buildLibrary();buildInspector();toast('character added — set his face in the expression editor');}
+  buildLibrary();buildInspector();openCharEditor(ch.id);}
 function delChar(){const ids=Object.keys(doc.chars);if(ids.length<2)return toast('keep at least one character');
   snap();delete doc.chars[libCharId];
   for(const p of doc.panels)p.chars=p.chars.filter(c=>c.charId!==libCharId);
   libCharId=ids.find(i=>i!==libCharId);buildLibrary();buildInspector();draw();}
 function dupChar(){const src=doc.chars[libCharId];if(!src)return;snap();const c=clone(src);c.id=uid('ch');c.name=src.name+' copy';
-  doc.chars[c.id]=c;libCharId=c.id;buildLibrary();toast('duplicated');}
+  doc.chars[c.id]=c;libCharId=c.id;buildLibrary();openCharEditor(c.id);}
 
 /* ---------------- 17. inspector ---------------- */
 let preSnap=null;
@@ -1123,6 +1507,15 @@ function zRow(list,item,after){const b=mkEl('div','row');
   b.appendChild(BTN('↓ back',()=>{const i=list.indexOf(item);if(i>0){snap();list.splice(i,1);list.unshift(item);draw();}}));
   b.appendChild(BTN('↑ front',()=>{const i=list.indexOf(item);if(i<list.length-1){snap();list.splice(i,1);list.push(item);draw();}}));
   return b;}
+/* layer control for anything in the art stack (props/crowds/characters/ink) */
+function zEditor(p,item){
+  const g=mkEl('div','row wrap');
+  g.appendChild(BTN('⬆ forward',()=>{snap();item.z=panelZ(p,item)+1;draw();endSnap();buildInspector();}));
+  g.appendChild(BTN('⬇ backward',()=>{snap();item.z=(function(){let m=1e9;
+    for(const k of ART_KINDS)for(const it of p[k])if(it!==item)m=Math.min(m,it.z==null?0:it.z);
+    return m===1e9?0:m;})()-1;draw();endSnap();buildInspector();}));
+  g.appendChild(F('Layer',N(item,'z',{step:1})));
+  return g;}
 function buildDocPanel(r){
   const s=sect('Document');
   s.appendChild(F('Title',(()=>{const i=T(doc,'title');i.oninput=()=>{$('#docTitle').value=doc.title;};return i;})()));
@@ -1131,7 +1524,12 @@ function buildDocPanel(r){
     i.checked=showGrid;i.oninput=()=>{showGrid=i.checked;$('#optGrid').checked=showGrid;draw();};
     w.append(i,mkEl('span',null,'on'));return w;})()));
   s.appendChild(g);
-  s.appendChild(mkEl('div','hint','Drop a .json file anywhere on the window to load a document or a template pack.'));
+  const g2=mkEl('div','row');
+  g2.appendChild((()=>{const w=mkEl('label','chk');const i=document.createElement('input');i.type='checkbox';
+    i.checked=doc.showLabels!==false;i.onchange=()=>{beginSnap();doc.showLabels=i.checked;draw();endSnap();};
+    w.append(i,mkEl('span',null,'Show panel titles on canvas'));return w;})());
+  s.appendChild(g2);
+  s.appendChild(mkEl('div','hint','Titles can also be dropped from the PNG export menu — they stay in the JSON either way.'));
   const s2=sect('Canvas');
   const gr=mkEl('div','grid2');gr.appendChild(BTN('Fit all (F)',fitAll));gr.appendChild(BTN('Reset zoom',()=>{cam.z=1;draw();updZoom();}));
   s2.appendChild(gr);
@@ -1155,16 +1553,21 @@ function inspChar(r,p,it){
   const s=sect('Character');
   s.appendChild(F('Who',SEL(it,'charId',Object.values(doc.chars).map(c=>[c.id,c.name]),{after:()=>{it.expr=Object.keys(doc.chars[it.charId].exprs)[0];buildInspector();}})));
   s.appendChild(F('Expression',SEL(it,'expr',Object.keys(ch.exprs).map(k=>[k,ch.exprs[k].label||k]))));
-  s.appendChild(F('Pose',SEL(it,'pose',POSE_NAMES.map(k=>[k,k]))));
+  s.appendChild(F('Pose',SEL(it,'pose',POSE_NAMES.map(k=>[k,k]).concat(
+    Object.keys(doc.poses||{}).map(k=>[k,k+' ★'])),{after:()=>buildInspector()})));
   const row=mkEl('div','row');row.appendChild(BTN('Edit face…',()=>openExpressionEditor(it.charId,it.expr),'pri'));
+  row.appendChild(BTN('Pose editor…',()=>openPoseEditor(it.pose)));
   s.appendChild(row);
+  const body=sect('Body');body.appendChild(F('Character',(()=>{
+    const b=BTN('Open character editor…',()=>openCharEditor(it.charId));return b;})()));
   const t=sect('Transform');
   t.appendChild(posRow(it));
   const g=mkEl('div','grid2');g.appendChild(F('Scale',N(it,'scale',{step:.05,min:.1,max:6})));
   g.appendChild(F('Rotate °',N(it,'rot',{step:1})));t.appendChild(g);
   const f=mkEl('div','row');f.appendChild(CHK(it,'flip','Mirror'));f.appendChild(BTN('Flip [ ]',()=>{snap();it.flip=!it.flip;buildInspector();draw();}));
   t.appendChild(f);
-  const o=sect('Order');o.appendChild(zRow(p.chars,it));
+  const o=sect('Layer');o.appendChild(zEditor(p,it));
+  o.appendChild(mkEl('div','hint','Higher layer = drawn in front. Ink strokes and figures share one stack.'));
   const d=sect('Actions');const dr=mkEl('div','row');
   dr.appendChild(BTN('Duplicate',duplicateSel));dr.appendChild(BTN('Delete',deleteSel,'dgr'));d.appendChild(dr);
   d.appendChild(mkEl('div','hint','Feet anchor: X/Y is where the feet touch the ground. Double-click the figure on canvas to jump straight into the face editor.'));
@@ -1181,8 +1584,17 @@ function inspBubble(r,p,b){
   const g4=mkEl('div','grid2');g4.appendChild(F('Text colour',COL(b,'color')));g4.appendChild(F('Outline width',N(b,'lw',{min:0,max:20,step:.5})));s.appendChild(g4);
   const tl=sect('Tail');
   tl.appendChild(CHK(b,'tail','Show tail'));
-  const gt=mkEl('div','grid2');gt.appendChild(F('Tip X',N(b,'tx')));gt.appendChild(F('Tip Y',N(b,'ty')));tl.appendChild(gt);
-  tl.appendChild(mkEl('div','hint','Tail coordinates are relative to the bubble box.'));
+  const gt=mkEl('div','grid2');gt.appendChild(F('Tip X (panel)',N(b,'tx')));gt.appendChild(F('Tip Y (panel)',N(b,'ty')));tl.appendChild(gt);
+  const tb=mkEl('div','row wrap');
+  tb.appendChild(BTN('Tail → nearest face',()=>{const fp=nearestFace(p,b.x+b.w/2,b.y+b.h/2);
+    if(!fp)return toast('no character in this panel');snap();
+    b.tx=Math.round(clamp(fp[0]-p.x,-60,p.w+60));b.ty=Math.round(clamp(fp[1]-p.y,-80,p.h+140));
+    buildInspector();draw();endSnap();}));
+  tb.appendChild(BTN('Tail below',()=>{snap();b.tx=Math.round(b.w/2);b.ty=Math.round(bubbleMetrics(b).h+50);
+    buildInspector();draw();endSnap();}));
+  tl.appendChild(tb);
+  tl.appendChild(mkEl('div','hint','Drag the yellow dot on canvas to move the tip freely — it follows the cursor 1:1. '
+    +'Tip X/Y here are measured from the panel\'s top-left corner, same as Width/Height.'));
   const st=sect('Style');st.appendChild(CHK(b,'auto','Auto-grow height to fit text'));
   st.appendChild(CHK(b,'wobble','Hand-drawn wobbly outline'));
   const rr=mkEl('div','grid2');rr.appendChild(F('Corner radius',N(b,'radius',{min:0,max:200})));
@@ -1233,12 +1645,33 @@ function inspPanel(r,p){
 function inspProp(r,p,pr){
   const s=sect('Prop');s.appendChild(F('Kind',SEL(pr,'kind',PROP_KINDS.map(k=>[k,k]))));
   const g=mkEl('div','grid2');g.appendChild(F('Width',N(pr,'w',{min:10})));g.appendChild(F('Height',N(pr,'h',{min:10})));s.appendChild(g);
-  const g2=mkEl('div','grid2');g2.appendChild(F('Colour',COL(pr,'color')));g2.appendChild(F('Line width',N(pr,'lw',{min:1,max:30,step:.5})));s.appendChild(g2);
+  const g2=mkEl('div','grid2');g2.appendChild(F('Outline',COL(pr,'color')));
+  g2.appendChild(F('Line width',N(pr,'lw',{min:1,max:30,step:.5})));s.appendChild(g2);
+  const g3=mkEl('div','grid2');g3.appendChild(F('Fill',fillCtrl(pr,'fill')));s.appendChild(g3);
+  s.appendChild(mkEl('div','hint','Untick “fill” for outline-only props.'));
   s.appendChild(posRow(pr));
   const f=mkEl('div','row');f.appendChild(CHK(pr,'flip','Mirror'));s.appendChild(f);
-  const o=sect('Order');o.appendChild(zRow(p.props,pr));
+  const o=sect('Layer');o.appendChild(zEditor(p,pr));
   const d=sect('Actions');const dr=mkEl('div','row');dr.appendChild(BTN('Duplicate',duplicateSel));dr.appendChild(BTN('Delete',deleteSel,'dgr'));d.appendChild(dr);
 }
+/* colour swatch paired with a text box so you can type exact values */
+function COL2(obj,key){const w=document.createElement('div');w.className='row';
+  const c=document.createElement('input');c.type='color';c.value=obj[key]||'#ffffff';c.style.width='44px';
+  c.oninput=()=>{beginSnap();obj[key]=c.value;draw();};c.onchange=endSnap;
+  const t=document.createElement('input');t.type='text';t.value=obj[key]||'';t.placeholder=obj[key]?'':'none';
+  t.oninput=()=>{beginSnap();obj[key]=t.value.trim();c.value=/^#[0-9a-f]{6}$/i.test(t.value)?t.value:c.value;draw();};
+  t.onchange=endSnap;w.append(c,t);return w;}
+/* swatch + on/off checkbox: unticked = no fill at all */
+function fillCtrl(obj,key){const wrap=document.createElement('div');wrap.className='row';
+  const col=document.createElement('input');col.type='color';
+  col.value=/^#[0-9a-f]{6}$/i.test(obj[key]||'')?obj[key]:'#ffffff';col.style.width='44px';
+  const chk=document.createElement('input');chk.type='checkbox';chk.checked=!!obj[key];
+  const lab=document.createElement('span');lab.textContent='fill';lab.style.cssText='font-size:11px;color:var(--tx2)';
+  col.oninput=()=>{beginSnap();chk.checked=true;obj[key]=col.value;draw();};col.onchange=endSnap;
+  chk.onchange=()=>{beginSnap();
+    obj[key]=chk.checked?(/^#[0-9a-f]{6}$/i.test(obj[key]||'')?obj[key]:col.value):'';
+    draw();endSnap();};
+  wrap.append(col,chk,lab);return wrap;}
 function inspCrowd(r,p,cr){
   const s=sect('Crowd');
   s.appendChild(F('Faces',SEL(cr,'expr',EXPR_NAMES.map(k=>[k,EXPR_LIB[k]?EXPR_LIB[k].label:k]).concat([['mixed','Mixed (random)']]),
@@ -1255,18 +1688,40 @@ function inspCrowd(r,p,cr){
     b.onclick=()=>{snap();cr.charIds=cr.charIds||[];const i=cr.charIds.indexOf(id);
       if(i>=0)cr.charIds.splice(i,1);else cr.charIds.push(id);buildInspector();draw();};wrap.appendChild(b);}
   cs.appendChild(wrap);cs.appendChild(mkEl('div','hint','No one picked = every character in the document joins the crowd.'));
-  const o=sect('Order');o.appendChild(zRow(p.crowds,cr));
+  const o=sect('Layer');o.appendChild(zEditor(p,cr));
   const d=sect('Actions');const dr=mkEl('div','row');dr.appendChild(BTN('Duplicate',duplicateSel));dr.appendChild(BTN('Delete',deleteSel,'dgr'));d.appendChild(dr);
 }
 function inspInk(r,p,s){
-  const b=sect('Ink stroke');
+  const isShape=s.kind&&s.kind!=='path';
+  const b=sect(isShape?'Shape':'Ink stroke');
+  if(isShape)b.appendChild(F('Kind',SEL(s,'kind',SHAPE_KINDS.filter(k=>k!=='path').map(k=>[k,k]),
+    {after:v=>{beginSnap();coerceShape(s,v);endSnap();buildInspector();draw();}})));
   const g=mkEl('div','grid2');g.appendChild(F('Colour',COL(s,'c')));g.appendChild(F('Width',N(s,'w',{min:1,max:60,step:.5})));b.appendChild(g);
-  b.appendChild(mkEl('div','hint',s.p.length+' points. Drag to move, arrows to nudge.'));
+  // geometry fields for vector shapes
+  if(isShape){
+    const geo=mkEl('div','grid2');
+    if(s.kind==='rect'){geo.appendChild(F('Width',N(s,'bw',{min:1})));geo.appendChild(F('Height',N(s,'bh',{min:1})));
+      geo.appendChild(F('Corner r',N(s,'r',{min:0,step:.5})));}
+    else if(s.kind==='line'){/* endpoints edited by dragging on canvas */}
+    else{geo.appendChild(F('Centre X',N(s,'cx',{step:1})));geo.appendChild(F('Centre Y',N(s,'cy',{step:1})));
+      if(s.kind==='circle'||s.kind==='ellipse'){geo.appendChild(F('Radius X',N(s,'rx',{min:1,step:1})));geo.appendChild(F('Radius Y',N(s,'ry',{min:1,step:1})));}
+      else if(s.kind==='arc'){geo.appendChild(F('Radius',N(s,'r',{min:1,step:1})));geo.appendChild(F('Start °',N(s,'a0',{step:1})));geo.appendChild(F('End °',N(s,'a1',{step:1})));}
+      else if(s.kind==='star'){geo.appendChild(F('Radius',N(s,'r',{min:1,step:1})));geo.appendChild(F('Points',N(s,'points',{min:3,max:24})));geo.appendChild(F('Inner %',(()=>{const i=document.createElement('input');i.type='number';i.min=10;i.max=95;i.value=Math.round((s.inner==null?.45:s.inner)*100);i.oninput=()=>{beginSnap();s.inner=(+i.value)/100;draw();};i.onchange=endSnap;return i;})()));}
+      else if(s.kind==='poly'){geo.appendChild(F('Radius',N(s,'r',{min:1,step:1})));geo.appendChild(F('Sides',N(s,'sides',{min:3,max:24})));}
+      else if(s.kind==='heart'){geo.appendChild(F('Size',N(s,'s',{min:1,step:1})));}}
+    b.appendChild(geo);
+    // fill control (same swatch + checkbox as props)
+    b.appendChild(F('Fill',fillCtrl(s,'fill')));
+  }
+  b.appendChild(mkEl('div','hint',isShape?'Drag to move, arrows to nudge, corners to resize.':
+    (s.p?s.p.length:0)+' points. Drag to move, arrows to nudge.'));
+  const ly=sect('Layer');ly.appendChild(zEditor(p,s));
+  ly.appendChild(mkEl('div','hint','Send this backward to tuck it behind a character or prop.'));
   const d=sect('Actions');const dr=mkEl('div','row');dr.appendChild(BTN('Delete',deleteSel,'dgr'));d.appendChild(dr);
 }
 function buildInspectorValues(){ /* keep numeric fields in sync while dragging handles */
   const f=sel&&findItem(sel.id);if(!f)return;
-  const it=f.item,keys=['x','y','w','h','scale','rot','size','cols','rows','lw','radius'];
+  const it=f.item,keys=['x','y','w','h','scale','rot','size','cols','rows','lw','radius','tx','ty'];
   const inputs=$$('#inspBody input[type=number]');
   const labels=$$('#inspBody label.f > span');
   inputs.forEach((inp,i)=>{const lab=labels[i]?labels[i].textContent.trim().toLowerCase():'';
@@ -1296,7 +1751,8 @@ ta.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeT
 
 /* ---------------- 19. expression editor ---------------- */
 const eCv=$('#exprCv'),eCtx=eCv.getContext('2d');
-let eChar=null,eName='neutral',eStrokes=[],eTool='pen',eMirror=false,eGuides=true,eUndoStack=[];
+let eChar=null,eName='neutral',eStrokes=[],eTool='pen',eShape=null,eMirror=false,eGuides=true,eUndoStack=[];
+let eGhost=null,eDragEl=null,eDragStart=null;
 const ER=120,EC=180; // head radius / centre in editor pixels
 function openExpressionEditor(charId,name){
   eChar=charId;const ch=doc.chars[charId];if(!ch)return;
@@ -1314,29 +1770,65 @@ function paintExpr(){
     c.setLineDash([4,4]);c.strokeStyle='#c9d2e0';c.beginPath();c.arc(0,0,ER,0,6.28);c.stroke();
     c.beginPath();c.ellipse(0,0,ER*.62,ER*.62,0,0,6.28);c.stroke();c.setLineDash([]);}
   const ch=doc.chars[eChar];
-  if(ch){ // faint character silhouette so you draw in the right place
-    c.globalAlpha=.14;headPath(c,ch.head||'round',0,0,ER);c.strokeStyle='#333';c.lineWidth=3;c.stroke();c.globalAlpha=1;}
-  for(const s of eStrokes)drawStrokeNorm(c,s);
-  if(eMirror){c.globalAlpha=.35;for(const s of eStrokes)drawStrokeNorm(c,{p:s.p.map(q=>[-q[0],q[1]]),w:s.w,c:s.c});c.globalAlpha=1;}
+  if(ch){c.globalAlpha=.13;headPath(c,ch.head||'round',0,0,ER);c.strokeStyle='#333';c.lineWidth=3;c.stroke();c.globalAlpha=1;}
+  for(const s of eStrokes)drawEl(c,s,ER);
+  if(eGhost)drawEl(c,eGhost,ER);
+  if(eMirror){c.globalAlpha=.3;for(const s of eStrokes)drawEl(c,mirrorEl(s),ER);c.globalAlpha=1;}
   c.restore();
 }
-function drawStrokeNorm(c,s){c.strokeStyle=s.c||'#111';c.fillStyle=s.c||'#111';c.lineCap='round';c.lineJoin='round';
-  c.lineWidth=Math.max(.6,(s.w||.14)*ER);
-  if(s.p.length===1){c.beginPath();c.arc(s.p[0][0]*ER,s.p[0][1]*ER,Math.max(1,(s.w||.14)*ER*.55),0,6.28);c.fill();}
-  else{c.beginPath();c.moveTo(s.p[0][0]*ER,s.p[0][1]*ER);for(let i=1;i<s.p.length;i++)c.lineTo(s.p[i][0]*ER,s.p[i][1]*ER);c.stroke();}}
+function mirrorEl(s){const m=clone(s);const K=m.kind||'path';
+  if(K==='path'||K==='line'){for(const p of m.p)p[0]=-p[0];return m;}
+  if(K==='rect'){m.x=-m.x-m.w;return m;}
+  m.cx=-m.cx;if(m.rot)m.rot=-m.rot;return m;}
 let eDraw=null;
 function ePos(e){const r=eCv.getBoundingClientRect();const x=(e.clientX-r.left)*(eCv.width/r.width),y=(e.clientY-r.top)*(eCv.height/r.height);
   return[(x-EC)/ER,(y-EC)/ER];}
+function brushW(){return (+$('#eSize').value)/ER;}
+function elColor(){return $('#eColor').value;}
+function elFill(){return $('#eUseFill').checked?$('#eFillColor').value:null;}
+/* build a shape element from a drag rectangle (a=first point, b=current) */
+function makeShape(kind,a,b){
+  const w=brushW(),c=elColor(),fl=elFill();
+  const pts=(+$('#ePoints').value)||5,corner=(+$('#eCorner').value)/100,inner=(+$('#eInner').value)/100;
+  if(kind==='line')return{kind:'line',p:[[+a[0].toFixed(3),+a[1].toFixed(3)],[+b[0].toFixed(3),+b[1].toFixed(3)]],w,c};
+  const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
+  if(kind==='circle')return{kind:'circle',cx:+cx.toFixed(3),cy:+cy.toFixed(3),
+    rx:+(Math.abs(b[0]-a[0])/2).toFixed(3),ry:+(Math.abs(b[1]-a[1])/2).toFixed(3),w,c,fill:fl};
+  if(kind==='rect')return{kind:'rect',x:+Math.min(a[0],b[0]).toFixed(3),y:+Math.min(a[1],b[1]).toFixed(3),
+    bw:+Math.abs(b[0]-a[0]).toFixed(3),bh:+Math.abs(b[1]-a[1]).toFixed(3),
+    r:+(Math.min(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]))/2*corner).toFixed(3),w:w,c:c,fill:fl};
+  if(kind==='arc'){
+    const r=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const a0=Math.atan2(a[1]-cy,a[0]-cx)*180/Math.PI,a1=Math.atan2(b[1]-cy,b[0]-cx)*180/Math.PI;
+    return{kind:'arc',cx:+cx.toFixed(3),cy:+cy.toFixed(3),r:+r.toFixed(3),
+      a0:Math.round(a0),a1:Math.round(a1<a0?a1+360:a1),w,c};}
+  if(kind==='star')return{kind:'star',cx:+cx.toFixed(3),cy:+cy.toFixed(3),
+    r:+(Math.hypot(b[0]-cx,b[1]-cy)).toFixed(3),points:pts,inner:inner,w,c,fill:fl};
+  if(kind==='poly')return{kind:'poly',cx:+cx.toFixed(3),cy:+cy.toFixed(3),
+    r:+(Math.hypot(b[0]-cx,b[1]-cy)).toFixed(3),sides:pts,w,c,fill:fl};
+  if(kind==='heart')return{kind:'heart',cx:+cx.toFixed(3),cy:+cy.toFixed(3),
+    s:+(Math.hypot(b[0]-cx,b[1]-cy)*.75).toFixed(3),w,c,fill:fl};
+  return null;}
 eCv.addEventListener('pointerdown',e=>{eCv.setPointerCapture(e.pointerId);const[x,y]=ePos(e);
-  if(eTool==='eraser'){eUndoStack.push(clone(eStrokes));eraseExpr(x,y);paintExpr();return;}
+  if(eTool==='eraser'){eUndoStack.push(clone(eStrokes));eraseExpr(x,y);paintExpr();saveLocal();return;}
+  if(eTool==='move'){eUndoStack.push(clone(eStrokes));
+    for(let i=eStrokes.length-1;i>=0;i--){const bb=elBox(eStrokes[i]);
+      if(x>=bb.x&&x<=bb.x+bb.w&&y>=bb.y&&y<=bb.y+bb.h){eDragEl=eStrokes[i];eDragStart=[x,y];break;}}
+    return;}
+  if(eShape){eUndoStack.push(clone(eStrokes));eDragStart=[x,y];eGhost=makeShape(eShape,[x,y],[x+.001,y+.001]);paintExpr();return;}
   eUndoStack.push(clone(eStrokes));
-  const w=(+$('#eSize').value)/ER,c=$('#eColor').value;
-  eDraw={p:[[+x.toFixed(4),+y.toFixed(4)]],w,c};eStrokes.push(eDraw);paintExpr();});
-eCv.addEventListener('pointermove',e=>{if(!eDraw)return;const[x,y]=ePos(e);const l=eDraw.p[eDraw.p.length-1];
+  eDraw={p:[[+x.toFixed(4),+y.toFixed(4)]],w:brushW(),c:elColor()};eStrokes.push(eDraw);paintExpr();});
+eCv.addEventListener('pointermove',e=>{const[x,y]=ePos(e);
+  if(eDragEl){translateEl(eDragEl,x-eDragStart[0],y-eDragStart[1]);eDragStart=[x,y];paintExpr();return;}
+  if(eShape&&eDragStart){eGhost=makeShape(eShape,eDragStart,[x,y]);paintExpr();return;}
+  if(!eDraw)return;const l=eDraw.p[eDraw.p.length-1];
   if(Math.hypot(x-l[0],y-l[1])>.012){eDraw.p.push([+x.toFixed(4),+y.toFixed(4)]);paintExpr();}});
-eCv.addEventListener('pointerup',()=>{if(eDraw&&eDraw.p.length===1)eDraw.p=[eDraw.p[0]];eDraw=null;paintExpr();saveLocal();});
-function eraseExpr(x,y){const t=.12;for(let i=eStrokes.length-1;i>=0;i--){for(const q of eStrokes[i].p){
-  if(Math.hypot(q[0]-x,q[1]-y)<t+(eStrokes[i].w||.14)){eStrokes.splice(i,1);return;}}}}
+eCv.addEventListener('pointerup',()=>{
+  if(eShape&&eDragStart&&eGhost){eStrokes.push(eGhost);eGhost=null;eDragStart=null;paintExpr();saveLocal();return;}
+  if(eDragEl){eDragEl=null;paintExpr();saveLocal();return;}
+  if(eDraw&&eDraw.p.length===1)eDraw.p=[eDraw.p[0]];eDraw=null;paintExpr();saveLocal();});
+function eraseExpr(x,y){const t=.06;for(let i=eStrokes.length-1;i>=0;i--){const s=eStrokes[i],bb=elBox(s);
+  if(x>=bb.x-t&&x<=bb.x+bb.w+t&&y>=bb.y-t&&y<=bb.y+bb.h+t){eStrokes.splice(i,1);return;}}}
 function refreshExprList(){const ch=doc.chars[eChar];const s=$('#eList');s.innerHTML='';
   for(const k of Object.keys(ch.exprs)){const o=document.createElement('option');o.value=k;o.textContent=k+(EXPR_LIB[k]?' ('+(EXPR_LIB[k].label||'built-in')+')':'');
     s.appendChild(o);}
@@ -1346,8 +1838,12 @@ function saveExpr(){const ch=doc.chars[eChar];const n=($('#eName').value||'').tr
   snap();ch.exprs[n]={strokes:clone(eStrokes),label:n};eName=n;refreshExprList();paintExpr();buildLibrary();draw();toast('expression "'+n+'" saved on '+ch.name);}
 function loadExpr(k){if(!k)return;const ch=doc.chars[eChar];if(!ch.exprs[k])return;
   eStrokes=clone(ch.exprs[k].strokes||[]);eName=k;$('#eName').value=k;paintExpr();}
-$$('#mExpr [data-etool]').forEach(b=>b.onclick=()=>{eTool=b.dataset.etool;
-  $$('#mExpr [data-etool]').forEach(x=>x.classList.toggle('on',x===b));});
+$$('#mExpr [data-etool]').forEach(b=>b.onclick=()=>{eTool=b.dataset.etool;eShape=null;
+  $$('#mExpr [data-etool]').forEach(x=>x.classList.toggle('on',x===b));
+  $$('#mExpr [data-shape]').forEach(x=>x.classList.remove('on'));});
+$$('#mExpr [data-shape]').forEach(b=>b.onclick=()=>{eShape=b.dataset.shape;eTool='shape';
+  $$('#mExpr [data-shape]').forEach(x=>x.classList.toggle('on',x===b));
+  $$('#mExpr [data-etool]').forEach(x=>x.classList.remove('on'));});
 $('#eMirror').onclick=e=>{eMirror=!eMirror;e.currentTarget.classList.toggle('on',eMirror);paintExpr();};
 $('#eGuides').onclick=e=>{eGuides=!eGuides;e.currentTarget.classList.toggle('on',eGuides);paintExpr();};
 $('#eUndo').onclick=()=>{if(!eUndoStack.length)return;eStrokes=eUndoStack.pop();paintExpr();};
@@ -1363,6 +1859,138 @@ $('#exprClose').onclick=closeExpressionEditor;
 (function swatches(){const cols=['#141414','#ffffff','#d32f2f','#4da3ff','#2e7d32','#ffcf4d','#8e24aa','#ff7043'];
   const w=$('#eSwatches');for(const c of cols){const b=document.createElement('button');b.className='sw';b.style.background=c;
     b.title=c;b.onclick=()=>{$('#eColor').value=c;};w.appendChild(b);}})();
+
+/* ---------------- 19b. character editor ---------------- */
+let chId=null;
+const charCv=$('#charCv'),chCtx=charCv.getContext('2d');
+function openCharEditor(id){const ch=doc.chars[id];if(!ch)return;chId=id;libCharId=id;buildLibrary();
+  $('#mChar').classList.add('show');$('#chWho').textContent=ch.name;
+  fillSel($('#chHead'),HEADS,ch.head);fillSel($('#chHair'),HAIRS,ch.hair);
+  fillSel($('#chAcc'),ACCS,ch.acc||'none');
+  $('#chName').value=ch.name;$('#chLw').value=ch.lw;$('#chStroke').value=ch.stroke||'#141414';
+  $('#chFill').value=ch.fill||'#ffffff';$('#chHairCol').value=ch.hairColor||'#b9bec7';
+  const enames=Object.keys(ch.exprs);
+  fillSel($('#chDefExpr'),enames,ch.defExpr&&ch.exprs[ch.defExpr]?ch.defExpr:enames[0]);
+  fillSel($('#chCopySrc'),Object.keys(doc.chars).filter(i=>i!==id),Object.keys(doc.chars).filter(i=>i!==id)[0]||'');
+  paintCharPreview();}
+function fillSel(sel,vals,val){sel.innerHTML='';for(const v of vals){const o=document.createElement('option');
+  o.value=v;o.textContent=v;sel.appendChild(o);}sel.value=val;}
+function paintCharPreview(){const ch=doc.chars[chId];if(!ch)return;const c=chCtx;
+  const names=Object.keys(ch.exprs),cell=Math.min(150,charCv.width/Math.max(6,names.length));
+  c.clearRect(0,0,charCv.width,charCv.height);c.fillStyle='#fff';c.fillRect(0,0,charCv.width,charCv.height);
+  // big head on the left (shows the character's default expression when set)
+  const big=ch.defExpr&&ch.exprs[ch.defExpr]?ch.defExpr:names[0];
+  drawHeadGroup(c,95,charCv.height/2-8,Math.min(70,charCv.height*.36),ch,big,1.6);
+  names.forEach((nm,i)=>{const x=200+i*cell+cell/2,y=charCv.height/2;
+    drawHeadGroup(c,x,y,Math.min(cell*.36,44),ch,nm,1);
+    c.font='10px monospace';c.fillStyle='#555';c.textAlign='center';c.fillText(nm.slice(0,12),x,y+52);});
+  c.strokeStyle='#e3e7ee';c.beginPath();c.moveTo(188,10);c.lineTo(188,charCv.height-10);c.stroke();}
+function chApply(){const ch=doc.chars[chId];if(!ch)return;snap();
+  ch.name=$('#chName').value||'Character';ch.head=$('#chHead').value;ch.hair=$('#chHair').value;
+  ch.acc=$('#chAcc').value;ch.lw=+$('#chLw').value||9;ch.stroke=$('#chStroke').value;
+  ch.fill=$('#chFill').value;ch.hairColor=$('#chHairCol').value;
+  buildLibrary();paintCharPreview();draw();endSnap();}
+function wireCharEditor(){
+  ['#chName','#chHead','#chHair','#chAcc','#chLw','#chStroke','#chFill','#chHairCol'].forEach(s=>{
+    const el=$(s);el.oninput=chApply;el.onchange=chApply;});
+  $('#charClose').onclick=()=>{$('#mChar').classList.remove('show');buildInspector();};
+  $('#chEditFace').onclick=()=>{openExpressionEditor(chId,Object.keys(doc.chars[chId].exprs)[0]);};
+  $('#chDup').onclick=()=>{const src=doc.chars[chId];snap();const c=clone(src);c.id=uid('ch');c.name=src.name+' copy';
+    doc.chars[c.id]=c;chId=c.id;libCharId=c.id;buildLibrary();openCharEditor(c.id);toast('character duplicated');};
+  $('#chDel').onclick=()=>delCharFrom(chId);
+  // default expression: persisted on the character and used by mkInst for new placements
+  $('#chDefExpr').onchange=e=>{const ch=doc.chars[chId];if(!ch)return;snap();
+    ch.defExpr=e.target.value;endSnap();paintCharPreview();draw();
+    toast('default expression = “'+ch.defExpr+'” (saved on '+ch.name+')');};
+  $('#chDefApply').onclick=()=>{const ch=doc.chars[chId];if(!ch||!ch.defExpr)return toast('pick a default first');
+    let n=0;snap();
+    for(const p of doc.panels)for(const ci of p.chars)
+      if(ci.charId===chId&&ch.exprs[ch.defExpr]){ci.expr=ch.defExpr;n++;}
+    endSnap();draw();toast('default applied to '+n+' placed figure'+(n===1?'':'s'));};
+  // copy faces: explicit source chosen by the user, not "whatever comes first"
+  $('#chCopyFrom').onclick=()=>{const src=$('#chCopySrc').value;if(!src)return toast('pick a source character');
+    const from=doc.chars[src],to=doc.chars[chId];if(!from||!to)return;
+    if(!confirm('Replace ALL faces of '+to.name+' with '+from.name+'’s '+Object.keys(from.exprs).length+' expressions?'))return;
+    snap();to.exprs=clone(from.exprs);
+    if(to.defExpr&&!to.exprs[to.defExpr])to.defExpr=Object.keys(to.exprs)[0];
+    fillSel($('#chDefExpr'),Object.keys(to.exprs),to.defExpr||Object.keys(to.exprs)[0]);
+    paintCharPreview();buildLibrary();endSnap();draw();toast('copied '+Object.keys(from.exprs).length+' faces from '+from.name);};
+}
+function delCharFrom(id){const ids=Object.keys(doc.chars);if(ids.length<2)return toast('keep at least one character');
+  snap();delete doc.chars[id];
+  for(const p of doc.panels)p.chars=p.chars.filter(c=>c.charId!==id);
+  libCharId=Object.keys(doc.chars)[0];buildLibrary();draw();endSnap();
+  $('#mChar').classList.remove('show');toast('character deleted');}
+
+/* ---------------- 19c. pose editor ---------------- */
+let psDraft=null,psName=null;const poseCv=$('#poseCv'),psCtx=poseCv.getContext('2d');
+const PS_SLIDERS=[['lean','Lean',-30,30,1],['aL0','Arm L shoulder',-180,180,1],['aL1','Arm L elbow',-180,180,1],
+  ['aR0','Arm R shoulder',-180,180,1],['aR1','Arm R elbow',-180,180,1],
+  ['lL0','Leg L hip',-120,120,1],['lL1','Leg L knee',-140,140,1],['lR0','Leg R hip',-120,120,1],['lR1','Leg R knee',-140,140,1]];
+function poseToList(p){return{lean:p.lean||0,aL0:p.aL[0],aL1:p.aL[1],aR0:p.aR[0],aR1:p.aR[1],
+  lL0:p.lL[0],lL1:p.lL[1],lR0:p.lR[0],lR1:p.lR[1],hL:p.hL||'open',hR:p.hR||'open',body:clone(p.body||BODY_DEFAULT)};}
+function listToPose(l){return{lean:l.lean,aL:[l.aL0,l.aL1],aR:[l.aR0,l.aR1],lL:[l.lL0,l.lL1],lR:[l.lR0,l.lR1],
+  hL:l.hL,hR:l.hR,body:l.body};}
+function openPoseEditor(name){psDraft=poseToList(getPose(name));psName=name;
+  doc.poses=doc.poses||{};$('#mPose').classList.add('show');refreshPoseList();buildPoseSliders();paintPose();}
+function refreshPoseList(){const s=$('#psList');s.innerHTML='';
+  const custom=Object.keys(doc.poses||{});
+  for(const k of POSE_NAMES){const o=document.createElement('option');o.value=k;o.textContent=k+' (built-in)';s.appendChild(o);}
+  for(const k of custom){const o=document.createElement('option');o.value=k;o.textContent=k+' ★';s.appendChild(o);}
+  s.value=psName;}
+function buildPoseSliders(){const box=$('#psSliders');box.innerHTML='';
+  for(const[key,label,min,max]of PS_SLIDERS){
+    const row=document.createElement('div');row.className='f';
+    const sp=document.createElement('span');sp.textContent=label+'  '+Math.round(psDraft[key])+'°';
+    const r=document.createElement('input');r.type='range';r.min=min;r.max=max;r.step=1;r.value=psDraft[key];
+    r.oninput=()=>{psDraft[key]=+r.value;sp.textContent=label+'  '+Math.round(psDraft[key])+'°';paintPose();};
+    row.append(sp,r);box.appendChild(row);}
+  const hr=document.createElement('div');hr.className='grid2';
+  for(const hk of BODY_KEYS){const lab=document.createElement('label');lab.className='f';
+    const sp=document.createElement('span');sp.textContent=hk;
+    const i=document.createElement('input');i.type='number';i.min=4;i.max=160;i.value=psDraft.body[hk];
+    i.oninput=()=>{psDraft.body[hk]=+i.value||BODY_DEFAULT[hk];paintPose();};
+    lab.append(sp,i);hr.appendChild(lab);}
+  box.appendChild(hr);
+  const hands=document.createElement('div');hands.className='grid2';
+  for(const side of['hL','hR']){const lab=document.createElement('label');lab.className='f';
+    const sp=document.createElement('span');sp.textContent=(side==='hL'?'Left hand':'Right hand');
+    const sel=document.createElement('select');HAND_KINDS.forEach(k=>{const o=document.createElement('option');
+      o.value=k;o.textContent=k;sel.appendChild(o);});sel.value=psDraft[side];
+    sel.onchange=()=>{psDraft[side]=sel.value;paintPose();};
+    lab.append(sp,sel);hands.appendChild(lab);}
+  box.appendChild(hands);}
+function paintPose(){const c=psCtx;c.clearRect(0,0,poseCv.width,poseCv.height);
+  c.fillStyle='#fff';c.fillRect(0,0,poseCv.width,poseCv.height);
+  const ch=doc.chars[libCharId]||Object.values(doc.chars)[0];
+  doc.poses=doc.poses||{};doc.poses.__draft=listToPose(psDraft);
+  const sc=Math.max(1,(poseCv.height-90)/250); // fill the bigger canvas
+  c.save();c.translate(poseCv.width/2,poseCv.height-50);c.scale(sc,sc);
+  drawChar(c,{x:0,y:0,pose:'__draft',expr:'neutral',scale:1,flip:false},ch);c.restore();
+  c.strokeStyle='#e3e7ee';c.setLineDash([5,5]);c.beginPath();c.moveTo(poseCv.width/2,0);
+  c.lineTo(poseCv.width/2,poseCv.height);c.stroke();c.setLineDash([]);
+  delete doc.poses.__draft;}
+function wirePoseEditor(){
+  $('#psList').onchange=e=>{psName=e.target.value;psDraft=poseToList(getPose(psName));
+    $('#poseWho').textContent=psName;buildPoseSliders();paintPose();};
+  $('#psNew').onclick=()=>{psDraft=poseToList(POSE_BUILTIN.stand);psName='my pose';
+    $('#poseWho').textContent=psName;refreshPoseList();buildPoseSliders();paintPose();};
+  $('#psSaveAs').onclick=()=>{const n=(prompt('Name for this pose:',psName)||'').trim();if(!n)return;
+    doc.poses=doc.poses||{};snap();doc.poses[n]=listToPose(psDraft);psName=n;
+    refreshPoseList();buildInspector();endSnap();toast('pose “'+n+'” saved');};
+  $('#psSave').onclick=()=>{if(!doc.poses||!doc.poses[psName])return toast('built-in poses cannot be overwritten — use Save as…');
+    snap();doc.poses[psName]=listToPose(psDraft);buildInspector();endSnap();paintPose();toast('pose updated');};
+  $('#psDel').onclick=()=>{if(!doc.poses||!doc.poses[psName])return toast('this is a built-in pose');
+    snap();delete doc.poses[psName];psName=POSE_NAMES[0];psDraft=poseToList(POSE_BUILTIN.stand);
+    refreshPoseList();buildPoseSliders();paintPose();buildInspector();endSnap();};
+  $('#psReset').onclick=()=>{psDraft=poseToList(getPose(psName));buildPoseSliders();paintPose();};
+  $('#psApply').onclick=()=>{const f=sel&&findItem(sel.id);
+    if(!f||f.key!=='chars')return toast('select a figure on the canvas first');
+    let n=psName;if(doc.poses&&doc.poses[n]){snap();}else{n='pose_'+Date.now().toString(36);
+      doc.poses=doc.poses||{};snap();doc.poses[n]=listToPose(psDraft);psName=n;refreshPoseList();}
+    f.item.pose=n;buildInspector();draw();endSnap();toast('figure set to pose “'+n+'”');};
+  $('#poseClose').onclick=()=>$('#mPose').classList.remove('show');
+}
 
 /* ---------------- 20. popovers ---------------- */
 function showPop(id,anchor,items){const p=$(id);p.innerHTML='';
@@ -1411,6 +2039,7 @@ function loadText(txt,label){
 function afterLoad(rebuild,d){if(d)doc=d;
   if(!doc.chars)doc.chars={};if(!Object.keys(doc.chars).length)seedChars(doc);
   for(const id of Object.keys(doc.chars)){const ch=doc.chars[id];if(!ch.exprs)ch.exprs=defaultExprs();}
+  normalizeZ();
   sel=null;$('#docTitle').value=doc.title||'';hist=[];fut=[];updHistBtns();
   buildLibrary();buildInspector();fitAll();saveLocal();}
 function saveLocal(){try{localStorage.setItem('memestudio.v1',JSON.stringify(doc));}catch(e){}}
@@ -1424,6 +2053,7 @@ window.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.fil
 /* ---------------- 23. PNG export ---------------- */
 function exportPNG(opt){
   opt=opt||{};const scale=opt.scale||2,pad=opt.pad==null?40:opt.pad;
+  noLabels=!!opt.noLabels;try{
   let panels=doc.panels;
   if(opt.scope==='selection'&&sel){const f=findItem(sel.id);if(f)panels=[f.key==='panel'?f.item:f.panel];}
   const b=contentBounds(panels);if(!b)return toast('nothing to export');
@@ -1435,13 +2065,15 @@ function exportPNG(opt){
     else drawPanel(c,p);}
   c.restore();
   off.toBlob(bl=>{dl((doc.title||'comic').replace(/[^\w\-]+/g,'_')+(panels.length>1?'':'_'+(panels[0].name||'panel'))+'.png',bl);
-    toast('exported '+W+'×'+H+' px');},'image/png');
+    toast('exported '+W+'×'+H+' px');},'image/png');}finally{noLabels=false;}
 }
 function exportMenu(anchor){showPop('#popExp',anchor,[
   ['Export all panels · 2×',()=>exportPNG({scale:2})],
+  ['Export all panels · 2× (no titles)',()=>exportPNG({scale:2,noLabels:true})],
   ['Export all panels · 1×',()=>exportPNG({scale:1})],
   ['Export all panels · 4× (print)',()=>exportPNG({scale:4})],'-',
   ['Selection only · 2×',()=>exportPNG({scale:2,scope:'selection'})],
+  ['Selection only · 2× (no titles)',()=>exportPNG({scale:2,scope:'selection',noLabels:true})],
   ['Transparent background',()=>exportPNG({scale:2,bg:'transparent'})],
   ['No panel borders',()=>exportPNG({scale:2,noBorders:true})],'-',
   ['Save document as JSON…',saveJSON]]);}
@@ -1460,6 +2092,9 @@ let TEMPLATES=[
 
 /* ---------------- 25. demo comics ---------------- */
 function CH(name){return Object.values(doc.chars).find(c=>c.name===name);}
+/* point every bubble's tail at the closest face in its panel */
+function aimTails(p){for(const b of p.bubbles){const fp=nearestFace(p,b.x+b.w/2,b.y+b.h/2);
+  if(!fp)continue;b.tx=Math.round(clamp(fp[0]-p.x,-40,p.w+40));b.ty=Math.round(clamp(fp[1]-p.y,-40,p.h+40));}}
 function demoPolice(){
   const d=newDoc('Why didn\'t you call the police');seedChars(d);doc=d;
   const guy=CH('Guy'),hat=CH('Bucket Hat');
@@ -1473,9 +2108,9 @@ function demoPolice(){
   const b=mkInst(hat.id,{expr:'smug',pose:'stand',x:430,y:755,scale:1.05});
   p.chars.push(a,b);
   p.texts.push(mkText({text:"Why didn't you call the police",size:40,x:40,y:40,maxW:540,color:'#1b2733',align:'center'}));
-  const bb=mkBubble({shape:'oval',text:'…and the TV was still on.',size:20,x:60,y:180,w:250,h:90,tx:230,ty:330});
+  const bb=mkBubble({shape:'oval',text:'…and the TV was still on.',size:20,x:70,y:330,w:250,h:90,tx:230,ty:520});
   p.bubbles.push(bb);
-  d.panels.push(p);
+  d.panels.push(p);aimTails(p);
   return d;
 }
 function demoLeave(){
@@ -1485,9 +2120,9 @@ function demoLeave(){
   p.chars.push(mkInst(gm.id,{expr:'rage',pose:'point',x:250,y:470,scale:1.5,flip:false}));
   p.chars.push(mkInst(guy.id,{expr:'annoyed',pose:'crossed',x:560,y:470,scale:1.05}));
   p.texts.push(mkText({text:'LEAVE MY HOUSE!',size:44,x:120,y:455,maxW:460,color:'#ffffff',bg:'#141414',pad:8}));
-  const b=mkBubble({shape:'shout',text:'WHO LET YOU USE THE WIFI?',size:22,x:20,y:40,w:300,h:110,tx:190,ty:190});
+  const b=mkBubble({shape:'shout',text:'WHO LET YOU USE THE WIFI?',size:22,x:10,y:20,w:280,h:90,tx:190,ty:150});
   p.bubbles.push(b);
-  d.panels.push(p);
+  d.panels.push(p);aimTails(p);
   return d;
 }
 function demoAngryVsAnnoyed(){
@@ -1522,7 +2157,7 @@ function demoDevil(){
   ps[2].bubbles.push(mkBubble({shape:'oval',text:'Deal.',size:24,x:60,y:40,w:250,h:90,tx:200,ty:170,lw:5,border:'#2b4f86'}));
   // panel 4: happy crowd
   ps[3].crowds.push(mkCrowd({x:0,y:0,w:520,h:390,cols:7,rows:5,charIds:[devil.id],expr:['happy','grin','love'],seed:5}));
-  d.panels.push.apply(d.panels,ps);
+  d.panels.push.apply(d.panels,ps);aimTails(ps[0]);aimTails(ps[2]);
   return d;
 }
 function demoRage(){
@@ -1536,7 +2171,8 @@ function demoRage(){
   ps[0].texts.push(mkText({text:'*Le poorly drawn shower',size:19,x:14,y:14,maxW:150,align:'left',face:'sans',weight:700}));
   ps[1].texts.push(mkText({text:'*Le wild shampoo appears',size:19,x:14,y:14,maxW:170,align:'left',face:'sans',weight:700}));
   ps[1].ink.push({p:[[20,250],[360,250]],w:6,c:'#141414'});
-  const foam=[];const R=rnd(9);for(let i=0;i<40;i++)foam.push({p:[[170+R()*140-70,120+R()*90-45]],w:.09+R()*.05,c:'#2f6fd0'});
+  const foam=[];const R=rnd(9);for(let i=0;i<40;i++)foam.push({p:[[+(R()*1.5-.75).toFixed(3),+(-1.1+R()*.85).toFixed(3)]],
+    w:+(.09+R()*.05).toFixed(3),c:'#2f6fd0'});
   h.exprs.foam={strokes:foam,label:'Foam'};
   ps[1].chars.push(mkInst(h.id,{expr:'foam',pose:'stand',x:250,y:330,scale:1}));
   ps[2].texts.push(mkText({text:'CHALLENGE ACCEPTED',size:26,x:14,y:20,maxW:350,align:'left'}));
@@ -1574,8 +2210,11 @@ function wire(){
   $('#docTitle').oninput=e=>{doc.title=e.target.value;saveLocal();};
   $$('[data-add]').forEach(b=>b.onclick=()=>addLayout(b.dataset.add));
   $('#optGrid').onchange=e=>{showGrid=e.target.checked;draw();};
-  $('#btnToggleRail').onclick=()=>{$('#app').classList.toggle('noRail');setTimeout(resize,20);};
-  $('#btnToggleInsp').onclick=()=>{$('#app').classList.toggle('noInsp');setTimeout(resize,20);};
+  $('#btnToggleRail').onclick=e=>{$('#app').classList.toggle('noRail');$('#app').classList.toggle('mRail');
+    e.currentTarget.classList.toggle('on',$('#app').classList.contains('mRail')||!$('#app').classList.contains('noRail'));
+    setTimeout(resize,20);};
+  $('#btnToggleInsp').onclick=e=>{$('#app').classList.toggle('noInsp');$('#app').classList.toggle('mInsp');
+    setTimeout(resize,20);};
   $$('.modal').forEach(m=>m.addEventListener('pointerdown',e=>{if(e.target===m)m.classList.remove('show');}));
 }
 function buildTplMenu(anchor){const items=TEMPLATES.map(t=>[t.name+' → add',()=>{snap();
@@ -1584,7 +2223,9 @@ function buildTplMenu(anchor){const items=TEMPLATES.map(t=>[t.name+' → add',()
     afterLoad(false);fitAll();toast(t.name+' loaded');}]));
   showPop('#popTpl',anchor,items.flat());}
 function boot(){
-  buildTools();buildProps();wire();setTool('select');
+  const safe=(name,fn)=>{try{fn();}catch(e){showFatal('boot.'+name+': '+((e&&e.stack)||e));}};
+  safe('tools',()=>buildTools());safe('props',()=>buildProps());safe('wire',()=>wire());
+  safe('charEd',()=>wireCharEditor());safe('poseEd',()=>wirePoseEditor());safe('setTool',()=>setTool('select'));
   let restored=null;try{restored=JSON.parse(localStorage.getItem('memestudio.v1')||'null');}catch(e){}
   doc=newDoc('Untitled comic');seedChars(doc);
   const h=(location.hash||'')+(location.search||'');
@@ -1592,7 +2233,8 @@ function boot(){
   if(restored&&restored.panels){doc=restored;if(!doc.chars)doc.chars={};if(!Object.keys(doc.chars).length)seedChars(doc);}
   else{demoPolice();}
   $('#docTitle').value=doc.title;
-  hist=[];fut=[];updHistBtns();buildLibrary();buildInspector();resize();fitAll();
+  hist=[];fut=[];updHistBtns();safe('normZ',()=>normalizeZ());safe('library',()=>buildLibrary());
+  safe('inspector',()=>buildInspector());safe('resize',()=>resize());safe('fit',()=>fitAll());
   toast(restored?'restored your last session':'demo loaded — press ? for shortcuts');
 }
 /* dev aid: open the file with #sheet or #sheet2 … to render one demo full-window */
