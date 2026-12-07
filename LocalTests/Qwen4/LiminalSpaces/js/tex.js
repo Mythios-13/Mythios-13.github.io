@@ -126,6 +126,54 @@ export function rustTex() {
   });
 }
 
+/* light mall wall panels: off-white with seams + faint grime */
+export function panelTex() {
+  return cv(256, (g, s) => {
+    g.fillStyle = '#cfc9bd'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = rnd() < .5 ? 'rgba(0,0,0,.04)' : 'rgba(255,255,255,.05)';
+      g.fillRect(rnd() * s, rnd() * s, 2, 2); }
+    g.strokeStyle = 'rgba(90,84,74,.35)'; g.lineWidth = 2;      // panel seams
+    for (let x = 0; x <= s; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, s); g.stroke(); }
+    for (let y = 0; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
+    for (let i = 0; i < 6; i++) {                                // grime blotches
+      const x = rnd() * s, y = rnd() * s, r = 12 + rnd() * 30;
+      const gr = g.createRadialGradient(x, y, 1, x, y, r);
+      gr.addColorStop(0, 'rgba(80,72,60,.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  });
+}
+
+/* mannequin skin: pale matte with subtle seams */
+export function skinTex() {
+  return cv(128, (g, s) => {
+    g.fillStyle = '#d8cfc2'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = rnd() < .5 ? 'rgba(0,0,0,.03)' : 'rgba(255,255,255,.04)';
+      g.fillRect(rnd() * s, rnd() * s, 2, 2); }
+    g.strokeStyle = 'rgba(120,110,98,.25)'; g.lineWidth = 1;     // joint seams
+    for (let y = 20; y < s; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y + 6); g.stroke(); }
+  });
+}
+
+/* chaotic water: tangled swirls + speckle (mall fountain — busier than the pool algae) */
+export function chaosTex() {
+  return cv(256, (g, s) => {
+    g.fillStyle = '#3f7a5e'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 40; i++) {                                // swirl strokes
+      const x = rnd() * s, y = rnd() * s;
+      g.strokeStyle = rnd() < .5 ? 'rgba(20,60,45,.35)' : 'rgba(140,200,150,.22)';
+      g.lineWidth = 1 + rnd() * 3;
+      g.beginPath(); g.moveTo(x, y);
+      let px = x, py = y;
+      for (let k = 0; k < 5; k++) { px += (rnd() - .5) * 40; py += (rnd() - .5) * 40; g.lineTo(px, py); }
+      g.stroke(); }
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = rnd() < .5 ? 'rgba(15,45,35,.25)' : 'rgba(160,210,170,.15)';
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 3, 1 + rnd() * 2); }
+  });
+}
+
 /* low-pile office carpet speckle */
 export function speckleTex(base = '#565b63') {
   return cv(256, (g, s) => {

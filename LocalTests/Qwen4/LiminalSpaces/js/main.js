@@ -26,14 +26,24 @@ document.addEventListener('pointerlockchange', () => {
   overlay.style.display = L ? 'none' : 'flex';
   cross.style.display = L ? 'block' : 'none';
   if (!L) renderAch(); });                 // ESC menu shows the achievement list
-addEventListener('keydown', e => { if (e.code === 'KeyC' && !ui.open) { fx.cycle(); hudSet(); } });
+addEventListener('keydown', e => {
+  if (e.code === 'KeyC' && !ui.open) { fx.cycle(); hudSet(); }
+  // Enter on the title screen starts the game (same as clicking it)
+  if (e.code === 'Enter' && !engine.state.locked && !ui.open) engine.lock();
+  // T swaps the WASD / arrow-key roles (walk<->look)
+  if (e.code === 'KeyT' && engine.state.locked && !ui.open) {
+    engine.state.swap = !engine.state.swap; hudSet(); }
+  // E acts as a click for buttons/triggers (same as mouse)
+  if (e.code === 'KeyE' && engine.state.locked && !ui.open && aimHit) { aimHit.userData.fn(); hudSet(); }
+});
 
 /* ---------- player ---------- */
 let px = 5, pz = 0, vx = 0, vz = 0, bob = 0, cur = null;
 const R = .35, EYE = 1.62;
 
-function hits(x, z) { for (const c of cur.colliders)
-  if (x > c.x1 - R && x < c.x2 + R && z > c.z1 - R && z < c.z2 + R) return true; return false; }
+function hits(x, z) { for (const c of cur.colliders) {
+  if (c.active === false) continue;                    // toggleable colliders (doors)
+  if (x > c.x1 - R && x < c.x2 + R && z > c.z1 - R && z < c.z2 + R) return true; } return false; }
 
 function zoneAt(x, z) { for (const k in zones) { const b = zones[k].bounds;
   if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return k; } return null; }
@@ -48,6 +58,7 @@ function hudSet() {
 const ZONE_ACH = { pool: 'pool', office: 'office', mall: 'mall', outside: 'outdoor' };
 const visited = new Set();
 function setZone(n) { const z = zones[n]; if (cur === z) return;
+  if (cur && cur.onExit) cur.onExit();   // let the zone we're leaving clean up its state
   for (const k in zones) zones[k].group.visible = (k === n);
   cur = z;
   engine.scene.fog.near = z.fog[0]; engine.scene.fog.far = z.fog[1];
@@ -70,6 +81,8 @@ const RESET = { x: 5, z: 0, yaw: -Math.PI / 2 };   // corridor spawn, facing the
 let drownT = -1, drowned = false, drownMode = 'sink';
 let decayPending = false;                         // first-drown: play 5s decay before fading
 let sinkHandled = false;                          // guards one-shot drown/decay trigger per pool entry
+let redT = -1;                                    // mall shop-entry: red-out -> fade -> respawn
+const RED_RESET = { x: 5, z: 0, yaw: -Math.PI / 2 };
 let py = null;                                    // eye height when not on deck (pool basin)
 /* zones can request a full game reset: 'sink' = drown, 'alarm'/'fall' = fade only */
 hooks.startReset = mode => { drownT = 0; drownMode = mode || 'sink'; vx = vz = 0; };
@@ -88,11 +101,11 @@ hooks.go = (x, zc) => {
 const ray = new THREE.Raycaster(); const CTR = new THREE.Vector2(0, 0);
 let aimHit = null, lastLbl = '';
 addEventListener('mousedown', () => {
-  if (engine.state.locked && !ui.open && aimHit) aimHit.userData.fn(); });
+  if (engine.state.locked && !ui.open && aimHit) { aimHit.userData.fn(); hudSet(); } });
 
 /* ---------- main loop ---------- */
 engine.start((dt, t) => {
-  const { keys, yaw } = engine.state;
+  const { keys } = engine.state;   // NB: do NOT destructure `yaw` — it must stay live on state
   let eyeY = EYE;
   if (drownT >= 0) {                                   // sink/fade -> black -> restart -> fade in
     drownT += dt;
@@ -123,11 +136,40 @@ engine.start((dt, t) => {
       px = RESET.x; pz = RESET.z; engine.state.yaw = RESET.yaw; engine.state.pitch = 0;
       sinkHandled = false;
     }
+  } else if (redT >= 0) {                           // mall shop entry: red wash -> black -> respawn
+    redT += dt; vx = vz = 0;
+    fade.style.background = '#a00';
+    fade.style.transition = 'opacity .3s linear';
+    fade.style.opacity = String(Math.min(redT / .5, 1));
+    if (redT >= .9) {
+      px = RED_RESET.x; pz = RED_RESET.z; engine.state.yaw = RED_RESET.yaw; engine.state.pitch = 0;
+      py = null; sinkHandled = false;
+      fade.style.background = '#000';               // restore default fade colour
+      fade.style.transition = 'opacity 1.2s ease'; fade.style.opacity = '0';
+      redT = -1;
+    }
   } else if (ui.open) {                               // terminal overlay owns input
     vx = vz = 0;
   } else {
-    const sp = keys.ShiftLeft ? 5.2 : 2.6;
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    // arrow keys steer the camera (like the mouse), unless roles are swapped
+    const look = engine.state.swap ? 'wasd' : 'arrows';
+    if (look === 'arrows') {
+      const ly = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
+      const lp = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
+      engine.state.yaw += ly * 2.2 * dt;
+      engine.state.pitch = Math.max(-1.45, Math.min(1.45, engine.state.pitch + lp * 1.6 * dt));
+    }
+    // movement keys: WASD by default, arrows when swapped
+    const mvF = keys.KeyW ? 1 : 0, mvB = keys.KeyS ? 1 : 0,
+          mvL = keys.KeyA ? 1 : 0, mvR = keys.KeyD ? 1 : 0;
+    const aF = keys.ArrowUp ? 1 : 0, aB = keys.ArrowDown ? 1 : 0,
+          aL = keys.ArrowLeft ? 1 : 0, aR = keys.ArrowRight ? 1 : 0;
+    const useArrowsForMove = engine.state.swap;
+    // run = Shift (held), Ctrl or Q — Shift-interact fires on release, so no clash
+    const sp = (keys.ShiftLeft || keys.ShiftRight || keys.ControlLeft || keys.KeyQ) ? 5.2 : 2.6;
+    const f = useArrowsForMove ? (aF - aB) : (mvF - mvB);
+    const s = useArrowsForMove ? (aR - aL) : (mvR - mvL);
+    const yaw = engine.state.yaw;
     let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dz = -Math.cos(yaw) * f - Math.sin(yaw) * s;
     const L = Math.hypot(dx, dz) || 1, mv = (f || s) ? 1 : 0;
     dx = dx / L * sp * mv; dz = dz / L * sp * mv;
@@ -181,18 +223,32 @@ engine.start((dt, t) => {
       const lx = px - MZ.off[0], lz = pz - MZ.off[1];
       const onRamp = lx > ES.x1 && lx < ES.x2 && lz > ES.z1 && lz < ES.z2;
       if (onRamp) {
-        const t = (lz - ES.z1) / (ES.z2 - ES.z1);          // 0 at bottom, 1 at top
+        /* escalator runs along x, bottom at -x, top at +x: progress = how far toward +x */
+        const t = (lx - ES.x1) / (ES.x2 - ES.x1);          // 0 at bottom (-x), 1 at top (+x)
         py = EYE + t * ES.topY;                            // ride the incline up
-        if (t > .96) { hooks.fallDeath(); }                // reached the top -> fall
+        if (t > .96) { hooks.fallDeath(); }                // reached the top -> fall through the hole
       } else if (py !== null && py > EYE + .05) py = null; // stepped off the ramp -> back to deck
     }
     if (py !== null) eyeY = py;
   }
   const moving = Math.hypot(vx, vz) > .5; bob += dt * (moving ? Math.hypot(vx, vz) * 1.6 : 0);
   engine.camera.position.set(px, eyeY + (moving ? Math.sin(bob) * .025 : 0), pz);
-  engine.camera.rotation.y = yaw; engine.camera.rotation.x = engine.state.pitch;
+  engine.camera.rotation.y = engine.state.yaw; engine.camera.rotation.x = engine.state.pitch;
   player.x = px; player.z = pz; player.y = engine.camera.position.y;
   const zn = zoneAt(px, pz); if (zn) setZone(zn);
+  /* mall shop entry: stepping into a shop interior triggers the red-out */
+  if (cur === zones.mall && redT < 0 && !ui.open) {
+    const lx = px - zones.mall.off[0], lz = pz - zones.mall.off[1];
+    for (const s of zones.mall.shopZones)
+      if (lx > s.x1 && lx < s.x2 && lz > s.z1 && lz < s.z2) {
+        unlock('shoplift'); redT = 0; break; }
+  }
+  /* hotel trapped room: entering the trap rect = red-out death + WRONG ROOM */
+  if (cur === zones.hotel && redT < 0 && !ui.open && zones.hotel.trapRoom) {
+    const tr = zones.hotel.trapRoom, lx = px - zones.hotel.off[0], lz = pz - zones.hotel.off[1];
+    if (lx > tr.x1 && lx < tr.x2 && lz > tr.z1 && lz < tr.z2) {
+      unlock('wrongroom'); redT = 0; }
+  }
   aimHit = null;                                      // crosshair aiming (any zone's btnMeshes)
   if (cur && cur.btnMeshes && engine.state.locked) {
     ray.setFromCamera(CTR, engine.camera);

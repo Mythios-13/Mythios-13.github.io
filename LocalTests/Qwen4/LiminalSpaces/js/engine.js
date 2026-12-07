@@ -19,7 +19,7 @@ export function createEngine() {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, .6);
   scene.add(hemi);
 
-  const state = { keys: {}, yaw: -Math.PI / 2, pitch: 0, locked: false };
+  const state = { keys: {}, yaw: -Math.PI / 2, pitch: 0, locked: false, swap: false };
   const resizers = [];
   addEventListener('keydown', e => state.keys[e.code] = true);
   addEventListener('keyup',   e => state.keys[e.code] = false);

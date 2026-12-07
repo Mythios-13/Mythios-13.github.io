@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, label, M } from '../util.js';
-import { makeZone, solid, portal } from '../world.js';
+import { makeZone, solid, portal, hooks } from '../world.js';
 import { wallpaper, carpetTex, rep } from '../tex.js';
 import { unlock } from '../achievements.js';
 
@@ -10,20 +10,70 @@ const SPAWN = { tx: 5, tz: 0, tyaw: -Math.PI / 2 };   // world coords, facing th
    West door -> metaexit: white, red, jerky-blink, then it opens onto the outside. */
 export function build() {
   const z = makeZone('hotel', { label: 'HOTEL — FLOOR 3', fog: [2, 26], bg: 0x140d08,
-    hemi: [0x6a4e32, 0x1a0f08, .5], bounds: [-3, 61, -2.2, 2.2] });
+    hemi: [0x6a4e32, 0x1a0f08, .5], bounds: [-3, 61, -4.5, 2.2] });   // z extended for trapped room
   const g = z.group;
   const wallMat = M(0xffffff, { r: .85, map: rep(wallpaper(), 31.5, 1.4) });
   const endMat  = M(0xffffff, { r: .85, map: rep(wallpaper(), 1.4, 1.4) });
   const carpet  = M(0xffffff, { r: 1, map: rep(carpetTex('#5a1e1e'), 31, 2) });
   const ceil = M(0xcfc6ae), wood = M(0x3f2a18, { r: .6 });
+  z.btnMeshes = [];                     // interactive meshes (aim/click system); pushed below
   box(carpet, 63, .2, 3.6, 28.5, -.1, 0, g); box(ceil, 63, .2, 3.6, 28.5, 2.9, 0, g);
   /* south wall gets a gap for the shortcut door at x=4 */
   const segW = (x1, x2) => { const l = x2 - x1, c = (x1 + x2) / 2;
     box(M(0xffffff, { r: .85, map: rep(wallpaper(), l * .5, 1.4) }), l, 2.8, .2, c, 1.4, 1.6, g);
     solid(z, x1, 1.5, x2, 1.7); };
   segW(-3, 3.53); segW(4.47, 60);
-  box(M(0xffffff, { r: .85, map: rep(wallpaper(), .47, .38) }), .94, .75, .2, 4, 2.425, 1.6, g); // lintel
-  box(wallMat, 63, 2.8, .2, 28.5, 1.4, -1.6, g); solid(z, 0, -1.7, 60, -1.5);
+  box(M(0xffffff, { r: .85, map: rep(wallpaper(), .47, .38) }), .94, .75, .2, 4, 2.425, 1.6, g); // lintel (shortcut)
+  /* north wall (z=-1.6) gets a gap for the trapped-room door at x=11.76 */
+  {
+    const segN = (x1, x2) => { const l = x2 - x1, c = (x1 + x2) / 2;
+      box(M(0xffffff, { r: .85, map: rep(wallpaper(), l * .5, 1.4) }), l, 2.8, .2, c, 1.4, -1.6, g);
+      solid(z, x1, -1.7, x2, -1.5); };
+    /* gap widened to 1.4 (was 0.94): player radius 0.35 inflates each wall, so a
+       0.94 gap left only a 0.24m free band — impossible to walk through cleanly */
+    segN(0, 11.06); segN(12.46, 60);
+    box(M(0xffffff, { r: .85, map: rep(wallpaper(), .7, .38) }), 1.4, .75, .2, 11.76, 2.425, -1.6, g); // lintel
+  }
+
+  /* ---- trapped room (hotel spec v2): a guest door with a GREEN light on the NORTH
+         wall (z=-1.6). Click it -> opens into a small room; entering = red-out death +
+         WRONG ROOM. Door slams shut after the death; repeatable forever. ---- */
+  const TRX = 11.76;                                   // door centre x (spec trigger_5)
+  const DOOR_W = 1.4;                                  // matches the widened wall gap
+  const trapDoor = new THREE.Group(); trapDoor.position.set(TRX - DOOR_W / 2, 0, -1.47); g.add(trapDoor);
+  const trapPanel = box(wood, DOOR_W, 2.05, .08, DOOR_W / 2, 1.02, 0, trapDoor); // panel (clickable), hinged at left edge
+  const trapLight = box(M(0x33ff66, { e: 0x33ff66, ei: 2.2 }), .16, .28, .06, TRX, 2.05, -1.5, g); // GREEN light
+  /* the room behind the north wall: floor, walls, ceiling, dim light (z -1.7..-4.1) */
+  const rCarpet = M(0xffffff, { r: 1, map: rep(carpetTex('#4a2a2a'), 2, 2) });
+  const rWall   = M(0xffffff, { r: .85, map: rep(wallpaper(), 2, 1.4) });
+  box(rCarpet, 2.4, .2, 2.4, TRX, -.1, -2.9, g);       // room floor
+  box(M(0xcfc6ae), 2.4, .2, 2.4, TRX, 2.9, -2.9, g);   // room ceiling
+  box(rWall, 2.4, 2.8, .2, TRX, 1.4, -4.0, g);         // back wall
+  box(rWall, .2, 2.8, 2.4, TRX - 1.1, 1.4, -2.9, g);   // left wall
+  box(rWall, .2, 2.8, 2.4, TRX + 1.1, 1.4, -2.9, g);   // right wall
+  solid(z, TRX - 1.2, -4.1, TRX + 1.2, -3.9);          // collide back wall
+  solid(z, TRX - 1.2, -4.1, TRX - 1.0, -1.7);          // collide left wall
+  solid(z, TRX + 1.0, -4.1, TRX + 1.2, -1.7);          // collide right wall
+  const rLight = new THREE.PointLight(0xffcf9a, 5, 6, 1.8); rLight.position.set(TRX, 2.4, -2.9); g.add(rLight);
+  /* trap rect covers the WHOLE room floor (from the doorway inward) — touching any of it kills.
+     Room interior spans z -1.7 (doorway) to -4.1 (back wall), x TRX±1.1. Zone off [0,0]. */
+  z.trapRoom = { x1: TRX - 1.1, x2: TRX + 1.1, z1: -4.1, z2: -1.7 };
+  let trapDoorOpen = false;
+  /* collider seals the doorway while closed. Kept permanently in the array and toggled
+     via .active (hits() skips inactive colliders) — no add/remove race conditions. */
+  const trapCol = { x1: TRX - DOOR_W / 2, z1: -1.7, x2: TRX + DOOR_W / 2, z2: -1.4, active: true };
+  z.colliders.push(trapCol);
+  /* SINGLE source of truth: setOpen flips both the visual state AND the collider.
+     The click handler MUST go through setOpen (not set trapDoorOpen directly) or the
+     blocker never deactivates and the doorway stays sealed. */
+  const setOpenTrap = v => { trapDoorOpen = v; trapCol.active = !v; };
+  /* clickable on the DOOR panel itself (and the light); opens on click */
+  const openTrap = () => setOpenTrap(true);
+  trapPanel.userData = { label: 'ROOM', fn: openTrap };
+  trapLight.userData = { label: 'ROOM', fn: openTrap };
+  z.btnMeshes.push(trapPanel, trapLight);
+  /* expose for animate + reset */
+  z._trap = { get open() { return trapDoorOpen; }, setOpen: setOpenTrap, door: trapDoor };
   let doorPivot = null, scMesh = null, glowPanel = null;
   for (let x = 4; x < 58; x += 5) { const s = ((x / 5) % 2 < 1) ? 1 : -1;  // guest doors + sconces
     if (x === 4) {                                        // shortcut door: hinged, opens on 3rd light press
@@ -78,11 +128,12 @@ export function build() {
       scMesh.material.emissive.setHex(0x111111); scMesh.material.emissiveIntensity = .3;
       unlock('shutdoor'); }
     } };
-  z.btnMeshes = [scMesh];          // <-- registration for the aim/click system (lost in v0.18, restored)
+  z.btnMeshes.push(scMesh);         // shortcut light (registration lost in v0.18, restored here)
   z.reset = () => {                                     // drowning wipes exit progress
     poolPasses = 0; metaPasses = 0;
     poolSign.emissive.setHex(0xffcc00); poolSign.emissiveIntensity = 2.2;
     metaSign.emissive.setHex(0xffffff); metaSign.emissiveIntensity = 2.2;
+    z._trap.setOpen(false);                             // trapped-room door slams shut on death
   };
   z.animate = (t, dt) => {
     if (lightFlash > 0) { lightFlash -= dt * 2;              // press feedback flash
@@ -99,6 +150,11 @@ export function build() {
       if (Math.abs(doorPivot.rotation.y - target) < .01) {
         doorPivot.rotation.y = target; doorT = -1;
         if (closing) { closing = false; dead = true; } } }   // fully shut -> permanently dead
+    /* trapped-room door swing: eases open on click (~0.5s), SLAMS shut after death (faster) */
+    const T = z._trap;
+    const tgt = T.open ? 1.6 : 0;
+    const rate = T.open ? 6 : 11;                          // closing is snappier than opening
+    T.door.rotation.y += (tgt - T.door.rotation.y) * Math.min(1, dt * rate);
     if (metaPasses === 2) {                                  // jerky stepped blink between passes 3 and 4
       const s = Math.floor(t * 7);
       const h = (Math.sin(s * 12.9898) * 43758.5453) % 1;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, label, M, CONEG } from '../util.js';
-import { makeZone, solid, hooks } from '../world.js';
+import { makeZone, solid, hooks, player } from '../world.js';
 import { speckleTex, rep } from '../tex.js';
 import { rnd } from '../prng.js';
 import { unlock } from '../achievements.js';
@@ -103,4 +103,24 @@ export function build() {
     }
   };
   z.btnMeshes = btns;
+
+  /* ---- BEYOND THE MATRIX: leave the greenfield rect and the whole scene drops
+         to wireframe (live position toggle). Re-entering restores textures.
+         Greenfield rect (zone-local): x[-22,22] z[-12.5,12.5]. Zone off [-300,0]. ---- */
+  const mats = [];                                   // every outdoor material (toggle wireframe)
+  g.traverse(o => { if (o.material) mats.push(o.material); });
+  const FIELD = { x1: -22, x2: 22, z1: -12.5, z2: 12.5 };   // local coords
+  let wireOn = false;
+  const setWire = on => {
+    if (on === wireOn) return;
+    wireOn = on;
+    for (const m of mats) m.wireframe = on;
+  };
+  z.animate = () => {
+    const lx = player.x - z.off[0], lz = player.z - z.off[1];   // player -> zone-local
+    const inside = lx > FIELD.x1 && lx < FIELD.x2 && lz > FIELD.z1 && lz < FIELD.z2;
+    setWire(!inside);                                 // outside the field -> wireframe
+    if (!inside) unlock('beyond');                     // first exit earns the achievement
+  };
+  z.onExit = () => setWire(false);                    // leaving the zone restores textures
 }
