@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, plane, M, CONEG, CYLG } from '../util.js';
-import { makeZone, solid, portal } from '../world.js';
+import { makeZone, solid, portal, hooks } from '../world.js';
 import { tileTex, rep } from '../tex.js';
 import { rnd } from '../prng.js';
 
@@ -40,5 +40,35 @@ export function build() {
   const sky = new THREE.MeshBasicMaterial({ color: 0xbcc7ee });
   for (const sz of [-5, 0, 5]) { const p = plane(sky, 36, 1.6, 0, 6.99, sz, 0, g); p.rotation.x = Math.PI / 2; }
   const ml = new THREE.PointLight(0xaab4dd, 25, 55, 1.5); ml.position.set(0, 6, 0); g.add(ml);
+  /* brighter overall (user: "more light than actually") */
+  z.hemi = [0x8a7fae, 0x241e30, .8];
+
+  /* ---- escalator that leads nowhere: climb it and you fall (DEAD BY FALL) ---- */
+  const EX = 16;                                     // escalator centre x
+  const steelM = M(0x9aa0a8, { r: .35, m: .7 });
+  const stepM  = M(0x6e747c, { r: .5, m: .5 });
+  const sideM  = M(0x3a3f4a, { r: .4, m: .6 });
+  const riseLen = 9, riseH = 3.2;                    // runs +z from z=1 to z=10, up to y=3.2
+  const ang = Math.atan2(riseH, riseLen);
+  /* side balustrades (inclined) */
+  for (const sx of [EX - 1.1, EX + 1.1]) {
+    const b = box(sideM, .18, 1.0, Math.hypot(riseLen, riseH), sx, riseH / 2 + .5, 1 + riseLen / 2, g);
+    b.rotation.x = -ang;
+    solid(z, sx - .2, 1, sx + .2, 1 + riseLen); }
+  /* steps: a staircase of treads climbing +z */
+  const nSteps = 16;
+  for (let i = 0; i < nSteps; i++) {
+    const t = i / (nSteps - 1);
+    box(stepM, 2, .12, .5, EX, .1 + t * riseH, 1.3 + t * (riseLen - .6), g); }
+  /* the incline itself is walkable via a ramp collider handled in main; here we
+     expose a fall-trigger rect: stepping onto the upper part triggers the fall */
+  z.escalator = { x1: EX - 1, x2: EX + 1, z1: 1, z2: 1 + riseLen, topY: riseH };
+  /* landing platform at the top that goes nowhere — open shaft beyond it */
+  box(sideM, 3, .3, 2.4, EX, riseH + .15, 1 + riseLen + 1.2, g);
+  const shaft = box(M(0x05060a), 2.4, .1, 2, EX, riseH + .02, 1 + riseLen + 1.4, g); // dark void
+  /* a flickering work-light over the escalator */
+  const el = new THREE.PointLight(0xcfe0ff, 12, 16, 1.6); el.position.set(EX, riseH + 2.5, 5); g.add(el);
+  z.animateEsc = t => { el.intensity = 10 + Math.sin(t * 9) * 2 + (Math.random() < .05 ? -6 : 0); };
+
   portal(z, -25, 0, -1, 0, 'hotel', 5, 0, -Math.PI / 2);                    // west door -> hotel
 }

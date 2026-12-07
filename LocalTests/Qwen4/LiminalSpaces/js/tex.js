@@ -80,6 +80,52 @@ export function whiteTile() {
   });
 }
 
+/* stained concrete with drip streaks (decayed-interior feel, from the pool POC) */
+export function concreteTex(base = '#9a968c', stain = '60,55,45') {
+  return cv(256, (g, s) => {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = rnd() < .5 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.05)';
+      g.fillRect(rnd() * s, rnd() * s, 2, 2); }
+    for (let i = 0; i < 9; i++) {                        // soft stains
+      const x = rnd() * s, y = rnd() * s, r = 18 + rnd() * 46;
+      const gr = g.createRadialGradient(x, y, 2, x, y, r);
+      gr.addColorStop(0, `rgba(${stain},${.16 + rnd() * .2})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    for (let i = 0; i < 14; i++) {                       // drip streaks
+      const x = rnd() * s, w = 2 + rnd() * 5, h = 30 + rnd() * 120;
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, `rgba(${stain},.28)`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x, rnd() * s * .3, w, h); }
+  });
+}
+
+/* rust patches with drip runs — overlay decal texture (alpha).
+   Everything stays inside a margin and fades to zero alpha at every edge,
+   so decals never show hard rectangular cuts or abrupt bar starts. */
+export function rustTex() {
+  return cv(128, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const m = 16;                                        // keep clear of canvas edges
+    for (let i = 0; i < 6; i++) {                        // corrosion blobs
+      /* margin 16 + max radius 13 => circle always fully inside the canvas */
+      const x = m + rnd() * (s - 2 * m), y = m + rnd() * (s - 2 * m), r = 5 + rnd() * 8;
+      const gr = g.createRadialGradient(x, y, 1, x, y, r);
+      gr.addColorStop(0, `rgba(${135 + rnd() * 60 | 0},${58 + rnd() * 30 | 0},24,${.5 + rnd() * .25})`);
+      gr.addColorStop(.6, 'rgba(96,48,24,.3)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    for (let i = 0; i < 4; i++) {                        // drip runs: fade in AND out
+      const x = m + rnd() * (s - 2 * m), y = 8 + rnd() * (s * .35);
+      const len = 26 + rnd() * 30, w = 2 + rnd() * 3;
+      const gr = g.createLinearGradient(0, y, 0, y + len);
+      gr.addColorStop(0, 'rgba(112,56,26,0)');
+      gr.addColorStop(.3, 'rgba(112,56,26,.32)');
+      gr.addColorStop(1, 'rgba(112,56,26,0)');
+      g.fillStyle = gr; g.fillRect(x, y, w, len); }
+  });
+}
+
 /* low-pile office carpet speckle */
 export function speckleTex(base = '#565b63') {
   return cv(256, (g, s) => {
