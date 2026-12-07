@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>LIMINAL — prototype</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:'Courier New',monospace}
+  #overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);color:#ccc;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;z-index:10;cursor:pointer;text-align:center}
+  #overlay h1{font-weight:400;letter-spacing:.6em;margin:0 0 8px .6em;color:#eee}
+  #overlay p{margin:6px 0;font-size:13px;color:#888}
+  #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+  #hud{position:fixed;left:14px;bottom:12px;color:#ffffff90;font-size:12px;z-index:4;text-shadow:0 0 6px #000}
+  #cross{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff9;border-radius:50%;z-index:4;display:none}
+  #achbox{margin-top:20px;width:640px;max-width:92vw}
+  #achhead{letter-spacing:.35em;font-size:12px;color:#aaa;margin-bottom:8px}
+  #achlist{display:flex;justify-content:center;gap:32px;text-align:left}
+  .achcol{display:flex;flex-direction:column}
+  .ach{display:flex;align-items:center;gap:10px;padding:3px 10px;font-size:14px;color:#e8d9a0;letter-spacing:.08em;white-space:nowrap}
+  .ach .ico{font-size:16px}
+  .ach.locked{filter:grayscale(1);opacity:.28}
+  #toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:#000d;border:1px solid #e8d9a0;
+    color:#e8d9a0;padding:10px 24px;font-size:13px;letter-spacing:.15em;text-align:center;opacity:0;
+    transition:opacity .4s;z-index:30;pointer-events:none}
+</style>
+<script type="importmap">
+  {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@latest/build/three.module.js"}}
+</script>
+</head>
+<body>
+<div id="overlay">
+  <h1>LIMINAL</h1>
+  <p>prototype — non-euclidean interiors</p>
+  <p>WASD move &nbsp;·&nbsp; mouse look &nbsp;·&nbsp; SHIFT run &nbsp;·&nbsp; C chromatic aberration &nbsp;·&nbsp; ESC menu<br>
+     append <b>?seed=123</b> to the URL to regenerate the world</p>
+  <div id="achbox">
+    <div id="achhead">DISCOVERIES&nbsp;<span id="achcount"></span></div>
+    <div id="achlist"></div>
+  </div>
+  <p style="margin-top:16px">— click to enter —</p>
+</div>
+<div id="fade"></div><div id="cross"></div><div id="hud"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
