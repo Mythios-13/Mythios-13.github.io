@@ -12,6 +12,9 @@ export const player = { x: 5, z: 0, y: 1.62 };
 export const ui = { open: false };
 /* lifecycle hooks assigned by main.js (e.g. hooks.startReset('alarm')) */
 export const hooks = {};
+/* renderer/scene/camera bridge, filled by main.js — lets zones run extra render
+   passes (e.g. the hotel mirror corridor) without circular imports */
+export const gfx = {};
 
 /* Single source of truth for zone placement (world coords stay disjoint) */
 export const OFFS = { hotel: [0, 0], pool: [0, 400], office: [400, 400], mall: [400, 0], outside: [-300, 0] };

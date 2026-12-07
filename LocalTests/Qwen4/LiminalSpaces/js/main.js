@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createEngine } from './engine.js';
 import { createPostFX } from './postfx.js';
 import { SEED } from './prng.js';
-import { zones, portals, bindScene, player, ui, hooks } from './world.js';
+import { zones, portals, bindScene, player, ui, hooks, gfx } from './world.js';
 import { unlock, render as renderAch } from './achievements.js';
 import { build as buildHotel }  from './zones/hotel.js';
 import { build as buildPool }   from './zones/pool.js';
@@ -13,6 +13,7 @@ import { build as buildOutside } from './zones/outside.js';
 
 const engine = createEngine();
 bindScene(engine.scene, engine.hemi);    // zones register into this scene
+Object.assign(gfx, { renderer: engine.renderer, scene: engine.scene, camera: engine.camera });
 buildHotel(); buildPool(); buildOffice(); buildMall(); buildOutside();
 const fx = createPostFX(engine);
 
@@ -72,7 +73,11 @@ function setZone(n) { const z = zones[n]; if (cur === z) return;
     unlock('loop');                    // came full circle
   hudSet(); }
 
-function teleport(p) { fade.style.transition = 'opacity .12s linear'; fade.style.opacity = 1;
+function teleport(p) {
+  if (p.instant) {                                     // seamless jump — no fade (CRT glitch covers it)
+    px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
+    vx = vz = 0; return; }
+  fade.style.transition = 'opacity .12s linear'; fade.style.opacity = 1;
   setTimeout(() => { px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
     vx = vz = 0; fade.style.opacity = 0; }, 110); }
 
@@ -90,6 +95,8 @@ hooks.startReset = mode => { drownT = 0; drownMode = mode || 'sink'; vx = vz = 0
 hooks.fallDeath = () => { unlock('fall'); hooks.startReset('fall'); };
 /* terminal close -> resume gameplay seamlessly (programmatic re-lock has no browser cooldown) */
 hooks.relock = () => { try { const p = engine.lock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
+/* CRT glitch burst for ~d seconds — used by the infinite door teleport */
+hooks.glitch = d => fx.glitch(d);
 /* instant teleport to world coords, facing north — used by the outside destination buttons */
 hooks.go = (x, zc) => {
   px = x; pz = zc; vx = vz = 0; engine.state.yaw = Math.PI; engine.state.pitch = 0;

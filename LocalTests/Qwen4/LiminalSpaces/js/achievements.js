@@ -20,6 +20,7 @@ const LIST = [
   ['fall',     'DEAD BY FALL'],
   ['shoplift', 'NO SHOPLIFTING'],
   ['wrongroom','WRONG ROOM'],
+  ['infloop',  'INFINITE LOOP'],
   ['beyond',   'BEYOND THE MATRIX'],
 ];
 const owned = new Set();                    // session only — no storage

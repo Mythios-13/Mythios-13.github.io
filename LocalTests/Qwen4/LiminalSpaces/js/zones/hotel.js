@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, label, M } from '../util.js';
-import { makeZone, solid, portal, hooks } from '../world.js';
+import { makeZone, solid, portal, hooks, player, gfx } from '../world.js';
 import { wallpaper, carpetTex, rep } from '../tex.js';
 import { unlock } from '../achievements.js';
 
@@ -22,8 +22,9 @@ export function build() {
   const segW = (x1, x2) => { const l = x2 - x1, c = (x1 + x2) / 2;
     box(M(0xffffff, { r: .85, map: rep(wallpaper(), l * .5, 1.4) }), l, 2.8, .2, c, 1.4, 1.6, g);
     solid(z, x1, 1.5, x2, 1.7); };
-  segW(-3, 3.53); segW(4.47, 60);
+  segW(-3, 3.53); segW(4.47, 20.95); segW(21.95, 60);   // gap at x 20.95..21.95 = infinite door
   box(M(0xffffff, { r: .85, map: rep(wallpaper(), .47, .38) }), .94, .75, .2, 4, 2.425, 1.6, g); // lintel (shortcut)
+  box(M(0xffffff, { r: .85, map: rep(wallpaper(), .5, .38) }), 1.0, .75, .2, 21.45, 2.425, 1.6, g); // lintel (infinite)
   /* north wall (z=-1.6) gets a gap for the trapped-room door at x=11.76 */
   {
     const segN = (x1, x2) => { const l = x2 - x1, c = (x1 + x2) / 2;
@@ -155,6 +156,12 @@ export function build() {
     const tgt = T.open ? 1.6 : 0;
     const rate = T.open ? 6 : 11;                          // closing is snappier than opening
     T.door.rotation.y += (tgt - T.door.rotation.y) * Math.min(1, dt * rate);
+    /* infinite door: swing open on click + orange blinker above */
+    infDoor.rotation.y += ((infOpen ? 1.6 : 0) - infDoor.rotation.y) * Math.min(1, dt * 6);
+    infLight.material.emissiveIntensity = (Math.floor(t * 2.5) % 2 === 0) ? 2.4 : .12;
+    /* run the mirror pass only when the player is close enough to look through it */
+    if (infOpen && Math.abs(player.x - IDX) < 6 && Math.abs(player.z - 1.6) < 6)
+      z.mirrorPass();
     if (metaPasses === 2) {                                  // jerky stepped blink between passes 3 and 4
       const s = Math.floor(t * 7);
       const h = (Math.sin(s * 12.9898) * 43758.5453) % 1;
@@ -164,6 +171,69 @@ export function build() {
 
   const l1 = new THREE.PointLight(0xffb877, 14, 16, 1.6); l1.position.set(15, 2.4, 0); g.add(l1);
   const l2 = l1.clone(); l2.position.x = 45; g.add(l2);
+
+  /* ---- INFINITE DOOR (hotel-2 spec): silver door + orange blinking light on the south
+     wall at x=21.45. Click -> swings open (~0.5s) revealing "the exact same corridor"
+     (a stub built from identical materials). Crossing the threshold = heavy CRT glitch
+     + instant teleport to spawn. 3 passes -> INFINITE LOOP achievement. ---- */
+  const IDX = 21.45, IDW = 1.0;
+  const infDoor = new THREE.Group(); infDoor.position.set(IDX - IDW / 2, 0, 1.47); g.add(infDoor);
+  const silver = M(0xc3cad2, { r: .3, m: .85 });
+  const infPanel = box(silver, IDW, 2.05, .08, IDW / 2, 1.02, 0, infDoor);   // hinged at left edge
+  box(M(0x777e88, { r: .35, m: .9 }), .05, .16, .16, IDW - .13, 1.02, -.1, infPanel.parent); // handle
+  const infLight = box(M(0xff8822, { e: 0xff8822, ei: 2.2 }), .16, .28, .06, IDX, 2.05, 1.5, g);
+  /* MIRROR-CORRIDOR technique (three.js render-target portal): instead of rebuilding a
+     fake corridor, a virtual camera sits at the WEST end of the REAL corridor looking
+     east and renders it into a texture; that texture is shown on a plane filling the
+     stub's far wall. Result: pixel-perfect "same corridor" — same lights, same length,
+     same doors — for ~1 extra scene render, only while you stand near the open door.
+     The stub itself (z 1.7..4.3) is hidden during the mirror pass so it can't
+     appear in its own reflection. */
+  /* HalfFloat like the main pipeline (dark corridor -> no banding); aspect matches the plane */
+  const mrt = new THREE.WebGLRenderTarget(640, 527, { type: THREE.HalfFloatType });
+  const vcam = new THREE.PerspectiveCamera(72, 640 / 527, .05, 80);
+  vcam.position.set(.6, 1.62, 0);                             // west end, eye height
+  vcam.rotation.order = 'YXZ'; vcam.rotation.y = -Math.PI / 2; // looking east (+x)
+  const stubParts = [];                                       // hidden while the mirror renders
+  stubParts.push(box(M(0xffffff, { r: 1, map: rep(carpetTex('#5a1e1e'), 1.7, 1.3) }),
+                     3.4, .2, 2.6, IDX, -.1, 3.0, g));        // stub floor (z 1.7..4.3)
+  stubParts.push(box(M(0xcfc6ae), 3.4, .2, 2.6, IDX, 2.9, 3.0, g));          // ceiling
+  const iWall = M(0xffffff, { r: .85, map: rep(wallpaper(), 1.3, 1.4) });
+  stubParts.push(box(iWall, .2, 2.8, 2.6, IDX - 1.7, 1.4, 3.0, g));          // side walls
+  stubParts.push(box(iWall, .2, 2.8, 2.6, IDX + 1.7, 1.4, 3.0, g));
+  /* the mirror itself: unlit plane on the stub's far wall showing the real corridor */
+  const mirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.8),
+                                     new THREE.MeshBasicMaterial({ map: mrt.texture }));
+  mirrorPlane.position.set(IDX, 1.4, 4.29); mirrorPlane.rotation.y = Math.PI;   // faces back down the stub
+  g.add(mirrorPlane);
+
+  /* mirror pass: hide stub, render real corridor from vcam into mrt, restore */
+  z.mirrorPass = () => {
+    /* hide the stub, the mirror plane AND the silver door itself — an open door would
+       otherwise stand in the reflected corridor and give the illusion away */
+    const hidden = stubParts.concat(mirrorPlane, infDoor);
+    hidden.forEach(m => { m.visible = false; });
+    const prev = gfx.renderer.getRenderTarget();
+    gfx.renderer.setRenderTarget(mrt);
+    gfx.renderer.render(gfx.scene, vcam);
+    gfx.renderer.setRenderTarget(prev);
+    hidden.forEach(m => { m.visible = true; }); };
+  /* doorway sealed while closed — same toggle pattern as the trapped-room door */
+  const infCol = { x1: IDX - IDW / 2, z1: 1.5, x2: IDX + IDW / 2, z2: 1.7, active: true };
+  z.colliders.push(infCol);
+  let infOpen = false;
+  const setInfOpen = v => { infOpen = v; infCol.active = !v; };
+  const openInf = () => setInfOpen(true);
+  infPanel.userData = { label: 'DOOR', fn: openInf };
+  infLight.userData = { label: 'DOOR', fn: openInf };
+  z.btnMeshes.push(infPanel, infLight);
+  let infPasses = 0;
+  portal(z, IDX, 1.6, 0, 1, 'hotel', 0, 0, 0, IDW, () => {
+    setInfOpen(false);                             // door shuts behind you as you're teleported
+    hooks.glitch && hooks.glitch(.9);              // heavy CRT burst covers the cut
+    if (++infPasses >= 3) unlock('infloop');       // 3rd pass -> INFINITE LOOP
+    return { tx: SPAWN.tx, tz: SPAWN.tz, tyaw: SPAWN.tyaw, instant: true };
+  });
 
   /* east door: first crossing is a fake-out — respawn facing this same door */
   portal(z, 60, 0, 1, 0, 'pool', 0, 12.5, 0, 1.2, () => {
