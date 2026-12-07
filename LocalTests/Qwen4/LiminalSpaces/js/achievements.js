@@ -18,6 +18,9 @@ const LIST = [
   ['mystery',  'MYSTERY SOLVED'],
   ['shutdoor', 'SHORTCUT CLOSED'],
   ['fall',     'DEAD BY FALL'],
+  ['shoplift', 'NO SHOPLIFTING'],
+  ['wrongroom','WRONG ROOM'],
+  ['beyond',   'BEYOND THE MATRIX'],
 ];
 const owned = new Set();                    // session only — no storage
 
