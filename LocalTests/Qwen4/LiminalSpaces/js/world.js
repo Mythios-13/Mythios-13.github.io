@@ -15,6 +15,9 @@ export const hooks = {};
 /* renderer/scene/camera bridge, filled by main.js — lets zones run extra render
    passes (e.g. the hotel mirror corridor) without circular imports */
 export const gfx = {};
+/* VR state: set true by xr.js when an immersive session starts.
+   Zones can skip desktop-only tricks (postfx is bypassed in XR anyway). */
+export const vr = { active: false };
 
 /* Single source of truth for zone placement (world coords stay disjoint) */
 export const OFFS = { hotel: [0, 0], pool: [0, 400], office: [400, 400], mall: [400, 0], outside: [-300, 0] };
@@ -35,6 +38,17 @@ function scene_add(g) { _scene.add(g); }
 export const solid = (z, x1, z1, x2, z2) => { const [ox, oz] = z.off;
   z.colliders.push({ x1: Math.min(x1, x2) + ox, z1: Math.min(z1, z2) + oz,
                      x2: Math.max(x1, x2) + ox, z2: Math.max(z1, z2) + oz }); };
+
+/* --- collision queries (shared by desktop hits() and the VR rig pushback) --- */
+let _cz = null;                                   // zone currently being queried
+export const setCollZone = z => { _cz = z; };
+/* true if a circle of radius r at world (x,z) overlaps any active collider of zone z */
+export function collides(x, z, r) {
+  if (!_cz) return false;
+  for (const c of _cz.colliders) {
+    if (c.active === false) continue;
+    if (x > c.x1 - r && x < c.x2 + r && z > c.z1 - r && z < c.z2 + r) return true; }
+  return false; }
 
 /* portal: crossing the plane at OWNER-local (x,z) along normal (nx,nz).
    Static: sends player to DEST-local (tx,tz) facing tyaw.

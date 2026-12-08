@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { createEngine } from './engine.js';
 import { createPostFX } from './postfx.js';
+import { createXR, vrSupported } from './xr.js';
 import { SEED } from './prng.js';
-import { zones, portals, bindScene, player, ui, hooks, gfx } from './world.js';
+import { zones, portals, bindScene, player, ui, hooks, gfx, vr } from './world.js';
 import { unlock, render as renderAch } from './achievements.js';
 import { build as buildHotel }  from './zones/hotel.js';
 import { build as buildPool }   from './zones/pool.js';
@@ -16,6 +17,41 @@ bindScene(engine.scene, engine.hemi);    // zones register into this scene
 Object.assign(gfx, { renderer: engine.renderer, scene: engine.scene, camera: engine.camera });
 buildHotel(); buildPool(); buildOffice(); buildMall(); buildOutside();
 const fx = createPostFX(engine);
+let aimHit = null;                                    // declared early: the XR callbacks close over it
+
+/* ---------- XR (Phase 1): rig + thumbstick locomotion + controller rays ---------- */
+const xr = createXR(engine, {
+  onInteract: () => hudSet(),
+  onAim: h => { aimHit = h; },
+  onMoved: (x, z) => { px = x; pz = z; },          // keep portal/trigger logic in sync
+  onMenu: () => {},                                 // Phase 2: 3D pause menu
+  zone: () => cur ? cur.name : 'hotel',             // which zone's buttons are live
+});
+hooks.glitchXR = d => xr.glitch(d);
+vrSupported().then(ok => {
+  const b = document.getElementById('vrbtn');
+  if (b) { b.style.display = ok ? 'inline-block' : 'none';
+    if (ok) b.addEventListener('click', async () => {
+      try { await xr.start(); overlay.style.display = 'none'; } catch (e) { console.warn('XR start failed', e); } }); }
+});
+
+/* fade sphere: camera-attached black sphere — works in VR where DOM #fade is invisible.
+   Desktop keeps using the CSS div (cheaper, already tuned); XR uses this. */
+const fadeSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(.4, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide,
+    transparent: true, opacity: 0, depthTest: false }));
+fadeSphere.renderOrder = 999; fadeSphere.visible = false;
+engine.camera.add(fadeSphere);
+let fsT = -1;                                        // >=0 while a sphere fade is running
+function sphereFade(to, dur) { fsT = 0; fadeSphere.userData.to = to; fadeSphere.userData.dur = dur;
+  fadeSphere.visible = true; }
+function tickSphereFade(dt) {
+  if (fsT < 0) return;
+  fsT += dt;
+  const k = Math.min(1, fsT / fadeSphere.userData.dur);
+  fadeSphere.material.opacity = fadeSphere.userData.to * k;
+  if (k >= 1) { fsT = -1; if (fadeSphere.userData.to === 0) fadeSphere.visible = false; } }
 
 /* ---------- DOM ---------- */
 const hud = document.getElementById('hud'), fade = document.getElementById('fade');
@@ -76,7 +112,19 @@ function setZone(n) { const z = zones[n]; if (cur === z) return;
 function teleport(p) {
   if (p.instant) {                                     // seamless jump — no fade (CRT glitch covers it)
     px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
-    vx = vz = 0; return; }
+    vx = vz = 0;
+    if (vr.active && xr) {                             // re-seat the rig so head lands on target
+      const h = new THREE.Vector3(); engine.camera.getWorldPosition(h);
+      xr.rig.position.set(px - h.x, 0, pz - h.z); }
+    return; }
+  if (vr.active) {                                     // DOM fade is invisible in XR — use sphere
+    sphereFade(1, .12);
+    setTimeout(() => {
+      px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
+      vx = vz = 0;
+      if (xr) { const h = new THREE.Vector3(); engine.camera.getWorldPosition(h);
+        xr.rig.position.set(px - h.x, 0, pz - h.z); }   // re-seat rig so head lands on target
+      sphereFade(0, .3); }, 130); return; }
   fade.style.transition = 'opacity .12s linear'; fade.style.opacity = 1;
   setTimeout(() => { px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
     vx = vz = 0; fade.style.opacity = 0; }, 110); }
@@ -96,7 +144,7 @@ hooks.fallDeath = () => { unlock('fall'); hooks.startReset('fall'); };
 /* terminal close -> resume gameplay seamlessly (programmatic re-lock has no browser cooldown) */
 hooks.relock = () => { try { const p = engine.lock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
 /* CRT glitch burst for ~d seconds — used by the infinite door teleport */
-hooks.glitch = d => fx.glitch(d);
+hooks.glitch = d => { if (vr.active) xr.glitch(d); else fx.glitch(d); };
 /* instant teleport to world coords, facing north — used by the outside destination buttons */
 hooks.go = (x, zc) => {
   px = x; pz = zc; vx = vz = 0; engine.state.yaw = Math.PI; engine.state.pitch = 0;
@@ -106,13 +154,26 @@ hooks.go = (x, zc) => {
 
 /* ---------- aim interaction (buttons) ---------- */
 const ray = new THREE.Raycaster(); const CTR = new THREE.Vector2(0, 0);
-let aimHit = null, lastLbl = '';
+let lastLbl = '';
 addEventListener('mousedown', () => {
   if (engine.state.locked && !ui.open && aimHit) { aimHit.userData.fn(); hudSet(); } });
 
 /* ---------- main loop ---------- */
 engine.start((dt, t) => {
   const { keys } = engine.state;   // NB: do NOT destructure `yaw` — it must stay live on state
+  if (vr.active) {                                     // XR owns the frame
+    const ox = px, oz = pz;
+    xr.update(dt);                                     // moves rig -> publishes new px/pz
+    /* portals + zone triggers still run off px/pz (xr.onMoved keeps them in sync) */
+    for (const p of portals) {
+      const d0 = (ox - p.x) * p.nx + (oz - p.z) * p.nz, d1 = (px - p.x) * p.nx + (pz - p.z) * p.nz;
+      if (d0 < 0 && d1 >= 0) { const lat = Math.abs((px - p.x) * -p.nz + (pz - p.z) * p.nx);
+        if (lat < p.w / 2) { const r = p.route ? p.route() : null;
+          if (r !== false) teleport(r || p); break; } } }
+    const zn = zoneAt(px, pz); if (zn) setZone(zn);
+    if (cur && cur.animate) cur.animate(t, dt);
+    tickSphereFade(dt);
+    return; }
   let eyeY = EYE;
   if (drownT >= 0) {                                   // sink/fade -> black -> restart -> fade in
     drownT += dt;
@@ -257,7 +318,7 @@ engine.start((dt, t) => {
       unlock('wrongroom'); redT = 0; }
   }
   aimHit = null;                                      // crosshair aiming (any zone's btnMeshes)
-  if (cur && cur.btnMeshes && engine.state.locked) {
+  if (cur && cur.btnMeshes && engine.state.locked && !vr.active) {
     ray.setFromCamera(CTR, engine.camera);
     const hs = ray.intersectObjects(cur.btnMeshes, false);
     if (hs.length && hs[0].distance < 3.2) aimHit = hs[0].object; }

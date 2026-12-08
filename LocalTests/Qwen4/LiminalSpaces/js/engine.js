@@ -5,6 +5,7 @@ import { ui } from './world.js';
 
 export function createEngine() {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.xr.enabled = true;   // WebXR (three.js handles the stereo render loop)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // AA lives in the post RT instead
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
