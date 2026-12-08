@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { createEngine } from './engine.js';
 import { createPostFX } from './postfx.js';
 import { createXR, vrSupported } from './xr.js';
+import { createVRUI } from './ui/vrui.js';
 import { SEED } from './prng.js';
 import { zones, portals, bindScene, player, ui, hooks, gfx, vr } from './world.js';
-import { unlock, render as renderAch } from './achievements.js';
+import { unlock, render as renderAch, vrToast } from './achievements.js';
 import { build as buildHotel }  from './zones/hotel.js';
 import { build as buildPool }   from './zones/pool.js';
 import { build as buildOffice } from './zones/office.js';
@@ -19,12 +20,29 @@ buildHotel(); buildPool(); buildOffice(); buildMall(); buildOutside();
 const fx = createPostFX(engine);
 let aimHit = null;                                    // declared early: the XR callbacks close over it
 
-/* ---------- XR (Phase 1): rig + thumbstick locomotion + controller rays ---------- */
+/* ---------- VR UI state machine (Phase 2): title/menu/settings/toast panels ---------- */
+const vrUI = createVRUI(engine, {
+  subtitle: () => `seed ${SEED} — non-euclidean interiors`,
+  onSettings: s => {                                // apply persisted settings
+    xr.setSpeed(s.speed, s.speed * 2);
+    xr.setSnap(s.snapDeg * Math.PI / 180);
+    heightOverride = s.height;                      // eye-height offset applied in the XR branch
+  },
+});
+/* achievements route to the 3D toast while a VR session is live */
+vrToast.fn = name => { if (vr.active) vrUI.toast(name); };
+
+/* ---------- XR: rig + thumbstick locomotion + controller rays ---------- */
+let heightOverride = 1.62;                          // from settings; shifts rig Y so head lands at it
 const xr = createXR(engine, {
   onInteract: () => hudSet(),
   onAim: h => { aimHit = h; },
   onMoved: (x, z) => { px = x; pz = z; },          // keep portal/trigger logic in sync
-  onMenu: () => {},                                 // Phase 2: 3D pause menu
+  onMenu: () => vrUI.toggleMenu(),                  // B/Y: pause menu <-> resume
+  onNav: d => vrUI.nav(d),                          // stick up/down moves menu selection
+  onPanelBtn: id => vrUI.panelButton(id),           // trigger on a 3D panel button
+  uiActive: () => vrUI.active(),                    // sticks navigate while a panel is up
+  uiMeshes: () => vrUI.meshes(),                    // panels take raycast priority
   zone: () => cur ? cur.name : 'hotel',             // which zone's buttons are live
 });
 hooks.glitchXR = d => xr.glitch(d);
@@ -37,7 +55,9 @@ vrSupported().then(ok => {
          before it presents. VR must start from a clean, unlocked page. */
       e.stopPropagation();
       if (document.pointerLockElement) document.exitPointerLock();
-      try { await xr.start(); overlay.style.display = 'none'; }
+      try { await xr.start(); overlay.style.display = 'none';
+        vrUI.showTitle();                            // floating 3D title screen in-headset
+      }
       catch (err) { console.warn('XR start failed', err); alert('VR start failed: ' + err.message); } }); }
 });
 /* session can also end from the headset system menu — keep DOM in sync */
@@ -198,6 +218,14 @@ engine.start((dt, t) => {
     const zn = zoneAt(px, pz); if (zn) setZone(zn);
     if (cur && cur.animate) cur.animate(t, dt);
     tickSphereFade(dt);
+    vrUI.tick(dt);                                  // dim lerp + toast expiry
+    /* height override: with the 'local' ref-space fallback the rig carries a manual
+       floor offset; adjust it so the HEAD sits at the configured height (seated play). */
+    if (xr.localRef()) {
+      const headY = engine.camera.position.y + xr.rig.position.y;
+      const d = heightOverride - headY;
+      if (Math.abs(d) > .01) xr.rig.position.y += d * Math.min(1, dt * 8);
+    }
     /* THE STEREO RENDER: modern three.js does NOT auto-render in XR — we must call
        render() every frame; it draws into the headset framebuffer itself.
        No RT post pipeline here (stereo can't use it) — that's the accepted loss. */

@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { zones, player, ui, vr, collides, setCollZone } from './world.js';
 
 const RIG_R = .35;                       // same radius as desktop hits()
-const WALK = 2.6, RUN = 5.2;             // match desktop speeds
-const SNAP = Math.PI / 6;                // 30° snap turn
+let WALK = 2.6, RUN = 5.2;               // match desktop speeds (settings can override)
+let SNAP = Math.PI / 6;                  // snap-turn angle (settings can override)
 
 export function createXR(engine, opts) {
   const { renderer, scene, camera } = engine;
@@ -58,11 +58,19 @@ export function createXR(engine, opts) {
   reticle.position.set(0, 0, -.6); reticle.renderOrder = 997;
   camera.add(reticle);
 
-  /* ---- aim + select (trigger = click, gaze fallback) ---- */
+  /* ---- aim + select (trigger = click, gaze fallback).
+         UI panels take priority over world buttons when a panel is visible. ---- */
   const rayc = new THREE.Raycaster(); const tmpM = new THREE.Matrix4();
   let aimHit = null;
   function zoneName() { return opts.zone ? opts.zone() : 'hotel'; }
   function pick(origin, dir) {
+    /* UI panels first (they float ~1.2-1.6m from the head, always in range) */
+    const uiMeshes = (opts.uiMeshes ? opts.uiMeshes() : []).filter(m => m.visible);
+    if (uiMeshes.length) {
+      rayc.ray.origin.copy(origin); rayc.ray.direction.copy(dir);
+      const uh = rayc.intersectObjects(uiMeshes, false);
+      if (uh.length) return uh[0];
+    }
     const z = zones[zoneName()]; if (!z || !z.btnMeshes) return null;
     rayc.ray.origin.copy(origin); rayc.ray.direction.copy(dir);
     const hs = rayc.intersectObjects(z.btnMeshes, false);
@@ -73,14 +81,25 @@ export function createXR(engine, opts) {
     return pick(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld),
                 new THREE.Vector3(0, 0, -1).applyMatrix4(tmpM));
   }
-  function fire(hit) { if (hit && hit.object.userData.fn) { hit.object.userData.fn(); opts.onInteract && opts.onInteract(); } }
+  /* fire: world buttons use userData.fn; UI panels resolve their canvas region */
+  function fire(hit) {
+    if (!hit) return;
+    const o = hit.object;
+    if (o.userData.btns && hit.uv) {              // panel button by uv -> canvas px
+      const b = o.userData.btns.find(b =>
+        hit.uv.x * o.material.map.image.width >= b.x && hit.uv.x * o.material.map.image.width <= b.x + b.w &&
+        (1 - hit.uv.y) * o.material.map.image.height >= b.y && (1 - hit.uv.y) * o.material.map.image.height <= b.y + b.h);
+      if (b) { opts.onPanelBtn && opts.onPanelBtn(b.id); return; }
+    }
+    if (o.userData.fn) { o.userData.fn(); opts.onInteract && opts.onInteract(); }
+  }
 
   ctrls.forEach(c => {
     c.obj.addEventListener('selectstart', () => { const h = pickFrom(c.obj); if (h) fire(h); });
   });
 
   /* ---- session lifecycle ---- */
-  let session = null, running = false, floorOffset = 0;   // >0 when 'local' ref space is used
+  let session = null, running = false, floorOffset = 0, refType = 'local-floor';
   async function start() {
     if (session) return session;
     /* 'local-floor' is requested as OPTIONAL (not required): on devices where the
@@ -88,7 +107,7 @@ export function createXR(engine, opts) {
        back to 'local' and add a manual eye-height offset to the rig instead. */
     session = await navigator.xr.requestSession('immersive-vr',
       { optionalFeatures: ['local-floor', 'bounded-floor'] });
-    let refType = 'local-floor';
+    refType = 'local-floor';
     try {
       await session.requestReferenceSpace('local-floor');   // probe before committing
     } catch (e) {
@@ -116,11 +135,14 @@ export function createXR(engine, opts) {
     headOff.copy(camera.position);
     setCollZone(zones[zoneName()]);
 
-    /* thumbstick locomotion (left stick) relative to head yaw */
-    let mx = 0, mz = 0, run = false;
+    /* thumbstick locomotion (left stick) relative to head yaw.
+       When a UI panel owns the screen, sticks navigate it instead of moving. */
+    let mx = 0, mz = 0, run = false, navY = 0;
+    const uiMode = opts.uiActive ? opts.uiActive() : false;
     for (const src of session.inputSources) {
       const gp = src.gamepad; if (!gp || !src.handedness) continue;
       const ax = gp.axes[2] ?? gp.axes[0] ?? 0, az = gp.axes[3] ?? gp.axes[1] ?? 0;
+      if (uiMode) { if (Math.abs(az) > .6) navY = Math.sign(az); continue; }  // menu navigation
       if (src.handedness === 'left') { mx = ax; mz = az; }
       /* A/X button (index 4) held = run */
       if (gp.buttons[4] && gp.buttons[4].pressed) run = true;
@@ -128,13 +150,14 @@ export function createXR(engine, opts) {
       const b = !!(gp.buttons[5] && gp.buttons[5].pressed);
       if (b && !src._pb) opts.onMenu && opts.onMenu();
       src._pb = b;
-      /* right stick x = snap turn */
+      /* right stick x = snap turn — works seated, no physical turning needed */
       if (src.handedness === 'right') {
         const rx = gp.axes[2] ?? 0;
         if (Math.abs(rx) > .7 && !src._st) { engine.state.yaw -= Math.sign(rx) * SNAP; src._st = true; }
         else if (Math.abs(rx) < .3) src._st = false;
       }
     }
+    if (uiMode && navY) { opts.onNav && opts.onNav(navY); return; }   // menu stick moved, skip locomotion
     const sp = run ? RUN : WALK;
     const yaw = engine.state.yaw;
     /* stick axes are already head-relative in practice; rotate by view yaw for correctness */
@@ -180,6 +203,10 @@ export function createXR(engine, opts) {
     rig, start, update, isRunning: () => running,
     glitch: d => { gT = Math.max(gT, d); drawGlitch(); },   // XR substitute for postfx burst
     aimHit: () => aimHit,
+    /* settings hooks — main.js applies the persisted settings model here */
+    setSpeed(w, r) { WALK = w; RUN = r; },
+    setSnap(rad) { SNAP = rad; },
+    localRef: () => refType === 'local',      // true when no floor estimate: rig carries eye height
   };
 }
 

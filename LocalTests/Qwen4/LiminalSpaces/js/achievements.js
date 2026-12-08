@@ -26,7 +26,10 @@ const LIST = [
 const owned = new Set();                    // session only — no storage
 
 let toastT = 0;
+/* bridge to the in-VR 3D toast, set by main.js (DOM toast is invisible in-headset) */
+export const vrToast = { fn: null };
 function showToast(name) {
+  if (vrToast.fn) { vrToast.fn(name); return; }    // VR session active: 3D panel toast
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
   t.innerHTML = `&#127942; ACHIEVEMENT UNLOCKED<br><b>${name}</b>`;
