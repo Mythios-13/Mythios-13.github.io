@@ -31,9 +31,14 @@ hooks.glitchXR = d => xr.glitch(d);
 vrSupported().then(ok => {
   const b = document.getElementById('vrbtn');
   if (b) { b.style.display = ok ? 'inline-block' : 'none';
-    if (ok) b.addEventListener('click', async () => {
+    if (ok) b.addEventListener('click', async e => {
+      /* stopPropagation: the overlay's click handler would otherwise fire FIRST
+         (bubbling) and grab pointer lock — on Quest that can kill the XR session
+         before it presents. VR must start from a clean, unlocked page. */
+      e.stopPropagation();
+      if (document.pointerLockElement) document.exitPointerLock();
       try { await xr.start(); overlay.style.display = 'none'; }
-      catch (e) { console.warn('XR start failed', e); alert('VR start failed: ' + e.message); } }); }
+      catch (err) { console.warn('XR start failed', err); alert('VR start failed: ' + err.message); } }); }
 });
 /* session can also end from the headset system menu — keep DOM in sync */
 document.addEventListener('visibilitychange', () => {
@@ -73,7 +78,9 @@ function tickSphereFade(dt) {
 /* ---------- DOM ---------- */
 const hud = document.getElementById('hud'), fade = document.getElementById('fade');
 const overlay = document.getElementById('overlay'), cross = document.getElementById('cross');
-overlay.addEventListener('click', () => engine.lock());
+overlay.addEventListener('click', e => {
+  if (e.target.id === 'vrbtn') return;      // VR button handles its own click — never pointer-lock
+  engine.lock(); });
 document.addEventListener('pointerlockchange', () => {
   const L = engine.state.locked;
   if (!L && ui.open) return;               // terminal owns the screen — no menu flash
@@ -81,9 +88,10 @@ document.addEventListener('pointerlockchange', () => {
   cross.style.display = L ? 'block' : 'none';
   if (!L) renderAch(); });                 // ESC menu shows the achievement list
 addEventListener('keydown', e => {
+  if (vr.active) return;                    // headset owns input while presenting
   if (e.code === 'KeyC' && !ui.open) { fx.cycle(); hudSet(); }
-  // Enter on the title screen starts the game (same as clicking it)
-  if (e.code === 'Enter' && !engine.state.locked && !ui.open) engine.lock();
+  // Enter on the title screen starts the game (same as clicking it) — never while in VR
+  if (e.code === 'Enter' && !vr.active && !engine.state.locked && !ui.open) engine.lock();
   // T swaps the WASD / arrow-key roles (walk<->look)
   if (e.code === 'KeyT' && engine.state.locked && !ui.open) {
     engine.state.swap = !engine.state.swap; hudSet(); }
