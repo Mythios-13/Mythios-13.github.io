@@ -20,12 +20,15 @@ buildHotel(); buildPool(); buildOffice(); buildMall(); buildOutside();
 const fx = createPostFX(engine);
 let aimHit = null;                                    // declared early: the XR callbacks close over it
 
-/* ---------- VR UI state machine (Phase 2): title/menu/settings/toast panels ---------- */
+/* ---------- VR wiring ----------
+   NB: createVRUI calls onSettings SYNCHRONOUSLY at boot to apply persisted settings,
+   so `xr` and `heightOverride` must be declared BEFORE vrUI is created (TDZ!). */
+let heightOverride = 1.62;                          // from settings; shifts rig Y so head lands at it
+let xr = null;
 const vrUI = createVRUI(engine, {
   subtitle: () => `seed ${SEED} — non-euclidean interiors`,
   onSettings: s => {                                // apply persisted settings
-    xr.setSpeed(s.speed, s.speed * 2);
-    xr.setSnap(s.snapDeg * Math.PI / 180);
+    if (xr) { xr.setSpeed(s.speed, s.speed * 2); xr.setSnap(s.snapDeg * Math.PI / 180); }
     heightOverride = s.height;                      // eye-height offset applied in the XR branch
   },
 });
@@ -33,8 +36,7 @@ const vrUI = createVRUI(engine, {
 vrToast.fn = name => { if (vr.active) vrUI.toast(name); };
 
 /* ---------- XR: rig + thumbstick locomotion + controller rays ---------- */
-let heightOverride = 1.62;                          // from settings; shifts rig Y so head lands at it
-const xr = createXR(engine, {
+xr = createXR(engine, {
   onInteract: () => hudSet(),
   onAim: h => { aimHit = h; },
   onMoved: (x, z) => { px = x; pz = z; },          // keep portal/trigger logic in sync
