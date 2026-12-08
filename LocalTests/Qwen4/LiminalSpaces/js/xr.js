@@ -80,19 +80,28 @@ export function createXR(engine, opts) {
   });
 
   /* ---- session lifecycle ---- */
-  let session = null, running = false;
+  let session = null, running = false, floorOffset = 0;   // >0 when 'local' ref space is used
   async function start() {
     if (session) return session;
+    /* 'local-floor' is requested as OPTIONAL (not required): on devices where the
+       floor estimate fails, a required request kills the whole session. We then fall
+       back to 'local' and add a manual eye-height offset to the rig instead. */
     session = await navigator.xr.requestSession('immersive-vr',
-      { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
-    renderer.xr.setReferenceSpaceType('local-floor');
+      { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    let refType = 'local-floor';
+    try {
+      await session.requestReferenceSpace('local-floor');   // probe before committing
+    } catch (e) {
+      refType = 'local'; floorOffset = 1.6;                 // no floor info: fake it at eye height
+    }
+    renderer.xr.setReferenceSpaceType(refType);
     await renderer.xr.setSession(session);
     vr.active = true; running = true;
     /* put the rig where the player already was, so the head lands on the same spot.
        NB: with 'local-floor' the headset camera starts at ~(0,1.6,0) INSIDE the rig,
        so subtract that offset — otherwise the head ends up 1.6m off-target. */
     camera.position.set(0, 0, 0);
-    rig.position.set(player.x, 0, player.z);
+    rig.position.set(player.x, refType === 'local' ? floorOffset : 0, player.z);
     session.addEventListener('end', () => { vr.active = false; running = false; session = null; });
     return session;
   }

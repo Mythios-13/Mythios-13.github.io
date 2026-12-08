@@ -32,8 +32,12 @@ vrSupported().then(ok => {
   const b = document.getElementById('vrbtn');
   if (b) { b.style.display = ok ? 'inline-block' : 'none';
     if (ok) b.addEventListener('click', async () => {
-      try { await xr.start(); overlay.style.display = 'none'; } catch (e) { console.warn('XR start failed', e); } }); }
+      try { await xr.start(); overlay.style.display = 'none'; }
+      catch (e) { console.warn('XR start failed', e); alert('VR start failed: ' + e.message); } }); }
 });
+/* session can also end from the headset system menu — keep DOM in sync */
+document.addEventListener('visibilitychange', () => {
+  if (!document.visibilityState && vr.active) overlay.style.display = 'flex'; });
 
 /* fade sphere: camera-attached black sphere — works in VR where DOM #fade is invisible.
    Desktop keeps using the CSS div (cheaper, already tuned); XR uses this. */
@@ -51,7 +55,7 @@ if (location.search.includes('xrdebug')) {
   document.body.appendChild(d);
   setInterval(() => { d.textContent =
     `vr.active=${vr.active} presenting=${engine.renderer.xr.isPresenting}\n` +
-    `rig=(${xr.rig.position.x.toFixed(1)},${xr.rig.position.z.toFixed(1)}) ` +
+    `rig=(${xr.rig.position.x.toFixed(1)},${xr.rig.position.y.toFixed(1)},${xr.rig.position.z.toFixed(1)}) ` +
     `head=(${engine.camera.position.x.toFixed(2)},${engine.camera.position.y.toFixed(2)})\n` +
     `px=${px.toFixed(1)} pz=${pz.toFixed(1)} zone=${cur ? cur.name : '-'} ` +
     `vis=${cur ? cur.group.visible : '-'} fadeOp=${fadeSphere.material.opacity.toFixed(2)}`; }, 250);
