@@ -187,8 +187,6 @@ addEventListener('mousedown', () => {
 engine.start((dt, t) => {
   const { keys } = engine.state;   // NB: do NOT destructure `yaw` — it must stay live on state
   if (vr.active) {                                     // XR owns the frame
-    /* three.js renders the stereo view itself while presenting — NEVER touch
-       camera.position/rotation here, and never run the RT post pipeline. */
     const ox = px, oz = pz;
     xr.update(dt);                                     // moves rig -> publishes new px/pz
     /* portals + zone triggers still run off px/pz (xr.onMoved keeps them in sync) */
@@ -200,6 +198,10 @@ engine.start((dt, t) => {
     const zn = zoneAt(px, pz); if (zn) setZone(zn);
     if (cur && cur.animate) cur.animate(t, dt);
     tickSphereFade(dt);
+    /* THE STEREO RENDER: modern three.js does NOT auto-render in XR — we must call
+       render() every frame; it draws into the headset framebuffer itself.
+       No RT post pipeline here (stereo can't use it) — that's the accepted loss. */
+    engine.renderer.render(engine.scene, engine.camera);
     return; }
   let eyeY = EYE;
   if (drownT >= 0) {                                   // sink/fade -> black -> restart -> fade in
