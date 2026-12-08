@@ -62,6 +62,7 @@ export function createVRUI(engine, opts) {
     },
     /* trigger fired on a panel button region */
     panelButton(id) {
+      if (state === 'title' && id === 'enter') { setState('none'); return; }   // ENTER starts the game
       if (state === 'menu') {
         const it = MENU_ITEMS.find(m => m.id === id);
         if (!it) return;

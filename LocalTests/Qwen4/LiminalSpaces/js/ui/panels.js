@@ -37,6 +37,12 @@ export function drawTitle(p, sub) {
   g.fillText('TRIGGER on a button to select', p.W / 2, 300);
   g.font = '34px "Courier New", monospace'; g.fillStyle = DIM;
   g.fillText('left stick walk · right stick turn · A run · B menu', p.W / 2, 360);
+  /* ENTER button: a real hit region so the trigger can start the game */
+  addButtons(p, [{ id: 'enter', x: p.W * .3, y: p.H * .72, w: p.W * .4, h: p.H * .16 }]);
+  g.strokeStyle = AMBER; g.lineWidth = 3;
+  g.strokeRect(p.W * .3, p.H * .72, p.W * .4, p.H * .16);
+  g.fillStyle = AMBER; g.font = 'bold 46px "Courier New", monospace';
+  g.fillText('E N T E R', p.W / 2, p.H * .72 + p.H * .105);
   p.tex.needsUpdate = true;
 }
 

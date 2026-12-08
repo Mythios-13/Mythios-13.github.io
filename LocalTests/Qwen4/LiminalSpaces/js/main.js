@@ -4,6 +4,8 @@ import { createEngine } from './engine.js';
 import { createPostFX } from './postfx.js';
 import { createXR, vrSupported } from './xr.js';
 import { createVRUI } from './ui/vrui.js';
+import { createVRKeyboard } from './ui/vrkbd.js';
+import { vrKeyboard } from './terminal.js';
 import { SEED } from './prng.js';
 import { zones, portals, bindScene, player, ui, hooks, gfx, vr } from './world.js';
 import { unlock, render as renderAch, vrToast } from './achievements.js';
@@ -35,6 +37,17 @@ const vrUI = createVRUI(engine, {
 /* achievements route to the 3D toast while a VR session is live */
 vrToast.fn = name => { if (vr.active) vrUI.toast(name); };
 
+/* VR keyboard (Phase 3): terminal.js routes here while a session is live.
+   The office terminal passes its own onMatrix/onPassword through vrKeyboard.fn,
+   so we just forward them — no hooks indirection needed. */
+const vrKbd = createVRKeyboard(engine.camera);
+vkWire();
+function vkWire() {
+  vrKeyboard.fn = opts => {                      // opts = {onSubmit(who), onCancel}
+    vrKbd.show({ onSubmit: who => opts.onSubmit(who), onCancel: () => opts.onCancel && opts.onCancel() });
+  };
+}
+
 /* ---------- XR: rig + thumbstick locomotion + controller rays ---------- */
 xr = createXR(engine, {
   onInteract: () => hudSet(),
@@ -43,8 +56,8 @@ xr = createXR(engine, {
   onMenu: () => vrUI.toggleMenu(),                  // B/Y: pause menu <-> resume
   onNav: d => vrUI.nav(d),                          // stick up/down moves menu selection
   onPanelBtn: id => vrUI.panelButton(id),           // trigger on a 3D panel button
-  uiActive: () => vrUI.active(),                    // sticks navigate while a panel is up
-  uiMeshes: () => vrUI.meshes(),                    // panels take raycast priority
+  uiActive: () => vrUI.active() || vrKbd.isOpen(),  // sticks/locomotion pause while typing
+  uiMeshes: () => vrUI.meshes().concat(vrKbd.isOpen() ? [vrKbd.mesh] : []),  // panels + keyboard take raycast priority
   zone: () => cur ? cur.name : 'hotel',             // which zone's buttons are live
 });
 hooks.glitchXR = d => xr.glitch(d);

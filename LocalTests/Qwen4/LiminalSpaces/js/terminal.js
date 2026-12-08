@@ -3,7 +3,7 @@
    "matrix" -> onMatrix() (office turns into the rain). "password" -> onPassword() (alarm+reset).
    Owns ui.open and the pointer lock: opening unlocks, closing re-locks straight into the game
    (no ESC-menu interruption). */
-import { ui, hooks } from './world.js';
+import { ui, hooks, vr } from './world.js';
 let el = null, cv = null, ctx = null, raf = 0, drops = [];
 let buf = '', onMatrix = null, onPassword = null, keyH = null;
 /* Remember whether we were pointer-locked before opening: pressing Esc in a
@@ -52,7 +52,18 @@ function rain() {
 
 function upd() { document.getElementById('tpw').textContent = '*'.repeat(buf.length); }
 
+/* VR bridge: main.js sets this to a function that opens the in-world keyboard.
+   While set AND a session is live, the DOM overlay is skipped entirely. */
+export const vrKeyboard = { fn: null };
+
 export function openTerminal({ onMatrix: mx, onPassword: pw }) {
+  if (vr.active && vrKeyboard.fn) {              // in-headset: use the 3D keyboard
+    vrKeyboard.fn({
+      onSubmit: who => { who === 'matrix' ? (mx && mx()) : (pw && pw()); },
+      onCancel: () => {},
+    });
+    return;
+  }
   ensure();
   cv.width = innerWidth; cv.height = innerHeight;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);

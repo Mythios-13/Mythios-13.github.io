@@ -64,7 +64,7 @@ export function createXR(engine, opts) {
   let aimHit = null;
   function zoneName() { return opts.zone ? opts.zone() : 'hotel'; }
   function pick(origin, dir) {
-    /* UI panels first (they float ~1.2-1.6m from the head, always in range) */
+    /* UI panels + VR keyboard first (they float near the head, always in range) */
     const uiMeshes = (opts.uiMeshes ? opts.uiMeshes() : []).filter(m => m.visible);
     if (uiMeshes.length) {
       rayc.ray.origin.copy(origin); rayc.ray.direction.copy(dir);
@@ -81,17 +81,26 @@ export function createXR(engine, opts) {
     return pick(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld),
                 new THREE.Vector3(0, 0, -1).applyMatrix4(tmpM));
   }
-  /* fire: world buttons use userData.fn; UI panels resolve their canvas region */
+  /* fire: world buttons use userData.fn; UI panels/keyboard resolve their canvas region.
+     A mesh may carry userData.onKey(id) for direct routing (VR keyboard). */
   function fire(hit) {
     if (!hit) return;
     const o = hit.object;
+    if (o.userData.onKey && hit.uv) {             // VR keyboard: straight to press()
+      const b = regionAt(o, hit);
+      if (b) { o.userData.onKey(b.id); return; }
+    }
     if (o.userData.btns && hit.uv) {              // panel button by uv -> canvas px
-      const b = o.userData.btns.find(b =>
-        hit.uv.x * o.material.map.image.width >= b.x && hit.uv.x * o.material.map.image.width <= b.x + b.w &&
-        (1 - hit.uv.y) * o.material.map.image.height >= b.y && (1 - hit.uv.y) * o.material.map.image.height <= b.y + b.h);
+      const b = regionAt(o, hit);
       if (b) { opts.onPanelBtn && opts.onPanelBtn(b.id); return; }
     }
     if (o.userData.fn) { o.userData.fn(); opts.onInteract && opts.onInteract(); }
+  }
+  /* map a raycast uv to the mesh's canvas-px button region */
+  function regionAt(o, hit) {
+    const img = o.material.map.image;
+    const x = hit.uv.x * img.width, y = (1 - hit.uv.y) * img.height;
+    return o.userData.btns.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
   }
 
   ctrls.forEach(c => {
