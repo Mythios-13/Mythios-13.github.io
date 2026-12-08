@@ -43,6 +43,19 @@ const fadeSphere = new THREE.Mesh(
     transparent: true, opacity: 0, depthTest: false }));
 fadeSphere.renderOrder = 999; fadeSphere.visible = false;
 engine.camera.add(fadeSphere);
+/* debug: black screen in VR? open with ?xrdebug=1 to read live state */
+if (location.search.includes('xrdebug')) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:4px;left:4px;z-index:99;color:#0f0;font:12px monospace;'
+    + 'background:#000a;padding:6px;white-space:pre;pointer-events:none';
+  document.body.appendChild(d);
+  setInterval(() => { d.textContent =
+    `vr.active=${vr.active} presenting=${engine.renderer.xr.isPresenting}\n` +
+    `rig=(${xr.rig.position.x.toFixed(1)},${xr.rig.position.z.toFixed(1)}) ` +
+    `head=(${engine.camera.position.x.toFixed(2)},${engine.camera.position.y.toFixed(2)})\n` +
+    `px=${px.toFixed(1)} pz=${pz.toFixed(1)} zone=${cur ? cur.name : '-'} ` +
+    `vis=${cur ? cur.group.visible : '-'} fadeOp=${fadeSphere.material.opacity.toFixed(2)}`; }, 250);
+}
 let fsT = -1;                                        // >=0 while a sphere fade is running
 function sphereFade(to, dur) { fsT = 0; fadeSphere.userData.to = to; fadeSphere.userData.dur = dur;
   fadeSphere.visible = true; }
@@ -114,7 +127,7 @@ function teleport(p) {
     px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
     vx = vz = 0;
     if (vr.active && xr) {                             // re-seat the rig so head lands on target
-      const h = new THREE.Vector3(); engine.camera.getWorldPosition(h);
+      const h = engine.camera.position;                // local headset offset inside the rig
       xr.rig.position.set(px - h.x, 0, pz - h.z); }
     return; }
   if (vr.active) {                                     // DOM fade is invisible in XR — use sphere
@@ -122,7 +135,7 @@ function teleport(p) {
     setTimeout(() => {
       px = p.tx; pz = p.tz; engine.state.yaw = p.tyaw; engine.state.pitch = 0;
       vx = vz = 0;
-      if (xr) { const h = new THREE.Vector3(); engine.camera.getWorldPosition(h);
+      if (xr) { const h = engine.camera.position;      // local headset offset inside the rig
         xr.rig.position.set(px - h.x, 0, pz - h.z); }   // re-seat rig so head lands on target
       sphereFade(0, .3); }, 130); return; }
   fade.style.transition = 'opacity .12s linear'; fade.style.opacity = 1;
@@ -162,6 +175,8 @@ addEventListener('mousedown', () => {
 engine.start((dt, t) => {
   const { keys } = engine.state;   // NB: do NOT destructure `yaw` — it must stay live on state
   if (vr.active) {                                     // XR owns the frame
+    /* three.js renders the stereo view itself while presenting — NEVER touch
+       camera.position/rotation here, and never run the RT post pipeline. */
     const ox = px, oz = pz;
     xr.update(dt);                                     // moves rig -> publishes new px/pz
     /* portals + zone triggers still run off px/pz (xr.onMoved keeps them in sync) */

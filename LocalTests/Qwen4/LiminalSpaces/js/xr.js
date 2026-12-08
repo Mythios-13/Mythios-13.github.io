@@ -88,8 +88,10 @@ export function createXR(engine, opts) {
     renderer.xr.setReferenceSpaceType('local-floor');
     await renderer.xr.setSession(session);
     vr.active = true; running = true;
-    /* put the rig where the player already was, so the head lands on the same spot */
-    const hp = new THREE.Vector3(); camera.getWorldPosition(hp);
+    /* put the rig where the player already was, so the head lands on the same spot.
+       NB: with 'local-floor' the headset camera starts at ~(0,1.6,0) INSIDE the rig,
+       so subtract that offset — otherwise the head ends up 1.6m off-target. */
+    camera.position.set(0, 0, 0);
     rig.position.set(player.x, 0, player.z);
     session.addEventListener('end', () => { vr.active = false; running = false; session = null; });
     return session;
@@ -99,8 +101,10 @@ export function createXR(engine, opts) {
   const headOff = new THREE.Vector3();
   function update(dt) {
     if (!running || !renderer.xr.isPresenting) return;
-    /* desired world position = rig + head offset (physical walking included) */
-    camera.getWorldPosition(headOff);
+    /* desired world position = rig + head offset (physical walking included).
+       NB: in XR three.js overwrites camera.matrixWorld each frame, so read the
+       LOCAL position (the headset's offset inside the rig), not getWorldPosition. */
+    headOff.copy(camera.position);
     setCollZone(zones[zoneName()]);
 
     /* thumbstick locomotion (left stick) relative to head yaw */
