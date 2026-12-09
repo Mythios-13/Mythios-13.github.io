@@ -114,7 +114,7 @@ export function sceneToSvg(elements) {
  * addressable (hit-testing, CSS cursors, debugging). Corner order is fixed nw,ne,sw,se and
  * comes from geometry.cornerPoints so renderer and hit-tester can never disagree.
  */
-export function selectionOverlaySvg(elements, scale) {
+export function selectionOverlaySvg(elements, scale, guides = []) {
   const pad = 4 / (scale || 1);
   const hs = 6 / (scale || 1);
   const out = [];
@@ -126,6 +126,16 @@ export function selectionOverlaySvg(elements, scale) {
       const { x: cx, y: cy } = cs[corner];
       out.push(`<rect class="sel-handle" data-id="${escapeXml(el.id)}" data-corner="${corner}" x="${num(cx - hs / 2)}" y="${num(cy - hs / 2)}" width="${num(hs)}" height="${num(hs)}" fill="#fff" stroke="#2563eb" stroke-width="${num(1 / (scale || 1))}"/>`);
     }
+  }
+  // S9 (session 6): transient smart-guide lines. Pure numbers -> no escaping concern; drawn in the
+  // OVERLAY layer like selection chrome with pointer-events="none" so a guide can never intercept
+  // a gesture. Passing guides as a THIRD ARGUMENT keeps app.js's innerHTML whitelist pin matching
+  // /^selectionOverlaySvg\(.*\) \+ previewMarkup\(\)$/ UNCHANGED — no security-widening needed.
+  for (const g of guides || []) {
+    const sw = num(1 / (scale || 1));
+    const dash = `${num(4 / (scale || 1))} ${num(3 / (scale || 1))}`;
+    if (g.axis === 'v') out.push(`<line class="guide" x1="${num(g.pos)}" y1="${num(g.from)}" x2="${num(g.pos)}" y2="${num(g.to)}" stroke="#d946ef" stroke-width="${sw}" stroke-dasharray="${dash}" pointer-events="none"/>`);
+    else out.push(`<line class="guide" x1="${num(g.from)}" y1="${num(g.pos)}" x2="${num(g.to)}" y2="${num(g.pos)}" stroke="#d946ef" stroke-width="${sw}" stroke-dasharray="${dash}" pointer-events="none"/>`);
   }
   return out.join('\n');
 }
@@ -167,7 +177,7 @@ export const SWATCH_H = 16;
 export const SWATCH_STROKE_MAX = 3;
 
 /** Synthetic element carrying just the style under the swatch's lens. */
-export function swatchElement(style, w = SWATCH_W, h = SWATCH_H) {
+function swatchElement(style, w = SWATCH_W, h = SWATCH_H) {
   const s = style || {};
   const raw = Number(s.strokeWidth);
   const depicted = Number.isFinite(raw)

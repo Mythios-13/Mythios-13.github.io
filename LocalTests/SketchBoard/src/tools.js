@@ -3,18 +3,17 @@
 // return action descriptors for rendering. No DOM here => fully unit-testable.
 
 import { hitTestElement, bboxOfElement, normalizeRect, resizeRect, cornerPoints, TEXT_ASCENT_RATIO } from './geometry.js';
-
-/** REVIEWER BLOCKING-1: Node 18.4 lacks structuredClone; elements are plain JSON data. */
-export function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+import { gridStepFor, snapValue, alignCandidates, bestMatch, SNAP_GUIDE_TOL_PX } from './snap.js';   // S9
+import { deepClone } from './store.js';   // B4: ONE definition now lives in store.js (this file had an identical copy)
 
 export const TOOLS = ['select', 'hand', 'rect', 'ellipse', 'triangle', 'diamond', 'star', 'line', 'arrow', 'path', 'text', 'image'];
 
 // Tunables (named constants — no magic numbers per review standards)
 export const CLICK_THRESHOLD_PX = 3;      // drags smaller than this count as clicks
 export const MIN_SHAPE_SIZE_W = 3;        // discard accidental micro-shapes (world units at drag time)
-export const FREEHAND_MIN_STEP_PX = 3;    // sample freehand points >= this screen distance apart
+const FREEHAND_MIN_STEP_PX = 3;    // sample freehand points >= this screen distance apart
 export const ZOOM_FACTOR = 1.0015;        // per wheel notch (deltaMode-dependent multipliers applied by caller)
-export const HIT_TOL_SCREEN_PX = 6;
+const HIT_TOL_SCREEN_PX = 6;
 // F1 — resize handles.
 export const HANDLE_HIT_SCREEN_PX = 7;    // grab radius around a handle centre (screen px) — CLIENT-SIGNED-OFF S4
 export const MIN_FONT_SIZE = 4;           // text resize floor (world units)
@@ -40,6 +39,9 @@ export class ToolManager {
     this.tool = 'select';
     this.spaceHeld = false;
     this.drag = null;           // active drag descriptor
+    // S9 (session 6): snapping prefs are mutated by app.js from the persisted menu toggles.
+    this.snapPrefs = { grid: false, guides: false };   // client-locked defaults: BOTH OFF
+    this.activeGuides = [];                            // transient guide lines during a move drag
     this.pendingText = null;    // world point where text tool wants a node
     this.pendingImage = null;   // F4: armed by the picker ({src,width,height}); each canvas press stamps a copy
     this.pointerScreen = { x: 0, y: 0 };   // S5-F4c: last seen pointer (screen px) so a PLACE
@@ -66,14 +68,45 @@ export class ToolManager {
   _size() { return this.env.getSize ? this.env.getSize() : { width: 1280, height: 800 }; }
   _hitTolWorld() { return HIT_TOL_SCREEN_PX / this.viewport.scale; }
 
-  /** Topmost element under a world point (paint order = array order). */
-  pick(worldPoint) {
+  /** F3 S1: the ONLY interaction gate. Inactive-layer objects are PAINTED but invisible to
+   *  pick(), pickText() and marquee — all three route through here so the filter cannot be
+   *  applied inconsistently (client-locked semantics, incl. the session-6 correction: no
+   *  cross-layer text editing either). */
+  interactiveElements() {
+    return this.store.elements.filter((e) => e.layerId === this.store.activeLayerId);
+  }
+
+  /** B2: ONE reverse-paint-order scan shared by pick() and pickText() - tolerance and hit-test
+   *  semantics live here ONCE; the two verbs differ ONLY in their predicate. (Two near-identical
+   *  loops meant any tolerance/ordering change had to be made twice - real drift risk.) */
+  _pickWhere(worldPoint, predicate) {
     const tol = this._hitTolWorld();
-    for (let i = this.store.elements.length - 1; i >= 0; i--) {
-      if (hitTestElement(this.store.elements[i], worldPoint, tol)) return this.store.elements[i];
+    const els = this.interactiveElements();
+    for (let i = els.length - 1; i >= 0; i--) {
+      const el = els[i];
+      if (!predicate(el)) continue;
+      if (hitTestElement(el, worldPoint, tol)) return el;
     }
     return null;
   }
+
+  /** Topmost element under a world point (paint order = array order). */
+  pick(worldPoint) { return this._pickWhere(worldPoint, () => true); }
+
+  /** T10 round 3 (client): "next to the text ok, exactly on the text : no".
+   *
+   *  pick() is deliberately generic topmost-wins - correct for CLICKING (you select what you
+   *  see). DOUBLE-CLICK is a different verb: "edit the text here". Resolving it through pick()
+   *  meant any shape painted above the glyphs owned the press, hit.type !== 'text', and the
+   *  handler did NOTHING AT ALL - a silent no-op whose failure region was a ring over the text,
+   *  which reads to a user as "double-click just doesn't work on text". Reproduced headlessly
+   *  (tests/t10_round3.test.js) and against the welcome seed itself: its star overlaps the right
+   *  third of the title, so that stretch was un-editable.
+   *
+   *  Same geometry and SAME tolerance as pick(); only the candidate set differs (text only).
+   *  Reverse paint order keeps "topmost visible text wins", so overlapping labels still behave.
+   *  NOTE: this does NOT change selection - a plain click still selects the covering shape. */
+  pickText(worldPoint) { return this._pickWhere(worldPoint, (el) => el.type === 'text'); }
 
   /**
    * F1 — the four handles of the CURRENTLY SELECTED element, in world coords.
@@ -215,11 +248,60 @@ export class ToolManager {
         if (!d.moved && Math.hypot(dx, dy) * this.viewport.scale < CLICK_THRESHOLD_PX) return { type: 'none' };
         if (!d.moved) { d.moved = true; this.store.pushState(d.snapshot); }
         this._applyOriginalPositions();          // restore pristine geometry...
-        this.store.translateElements([...this.store.selected], dx, dy); // ...then offset once (no drift)
+        // S9: snapping + smart guides live HERE — between the pristine restore and the single
+        // offset, so one correction per event and no drift. Alt held = bypass for this event
+        // (client Q4). A guide that matched an axis WINS that axis; grid snap fills the rest.
+        let sdx = 0, sdy = 0;
+        const guides = [];
+        if (!ev.altKey) {
+          const sel = [...this.store.selected];
+          const first = sel.length ? this.store.get(sel[0]) : null;
+          if (first) {
+            const b0 = bboxOfElement(first);
+            const scale = this.viewport.scale || 1;
+            if (this.snapPrefs.guides) {
+              // Smart guides: candidates are ACTIVE-LAYER elements that are NOT moving (S1
+              // consistency + "another element" semantics). Tolerance is 6 SCREEN px.
+              const moving = new Set(sel);
+              const targets = this.interactiveElements().filter((e) => !moving.has(e.id));
+              const cand = alignCandidates(targets);
+              const tol = SNAP_GUIDE_TOL_PX / scale;
+              const mv = bestMatch([b0.x + dx, b0.x + b0.w / 2 + dx, b0.x + b0.w + dx], cand.v, tol);
+              const mh = bestMatch([b0.y + dy, b0.y + b0.h / 2 + dy, b0.y + b0.h + dy], cand.h, tol);
+              if (mv || mh) {
+                // Guide endpoints span the visible world rect so the line crosses the viewport.
+                const tl = this.viewport.screenToWorld({ x: 0, y: 0 });
+                let br = { x: tl.x + 1e6, y: tl.y + 1e6 };
+                if (this.env && typeof this.env.getSize === 'function') {
+                  try { const sz = this.env.getSize(); if (sz) br = this.viewport.screenToWorld({ x: sz.width, y: sz.height }); } catch (e) { /* fallback span */ }
+                }
+                if (mv) { sdx += mv.delta; guides.push({ axis: 'v', pos: mv.line, from: tl.y, to: br.y }); }
+                if (mh) { sdy += mh.delta; guides.push({ axis: 'h', pos: mh.line, from: tl.x, to: br.x }); }
+              }
+            }
+            if (this.snapPrefs.grid) {
+              // GRID-ONLY per client Q2 ("other objects would be super messy"): the grid never
+              // consults other elements; axes already matched by a guide are left alone.
+              const step = gridStepFor(scale);
+              const mvDone = guides.some((g) => g.axis === 'v');
+              const mhDone = guides.some((g) => g.axis === 'h');
+              if (!mvDone) sdx += snapValue(b0.x + dx + sdx, step) - (b0.x + dx + sdx);
+              if (!mhDone) sdy += snapValue(b0.y + dy + sdy, step) - (b0.y + dy + sdy);
+            }
+          }
+        }
+        this.activeGuides = guides;
+        this.store.translateElements([...this.store.selected], dx + sdx, dy + sdy); // ...then offset once (no drift)
         return { type: 'elements' };
       }
       case 'resize': {
-        const w = this.viewport.screenToWorld({ x: ev.x, y: ev.y });
+        let w = this.viewport.screenToWorld({ x: ev.x, y: ev.y });
+        // S9: grid snap on the DRAGGED CORNER (grid-only; Alt bypasses). Smart guides are
+        // MOVE-only per spec — resizing never produces them.
+        if (!ev.altKey && this.snapPrefs.grid) {
+          const step = gridStepFor(this.viewport.scale || 1);
+          w = { x: snapValue(w.x, step), y: snapValue(w.y, step) };
+        }
         const sd = Math.hypot(ev.x - d.startScreen.x, ev.y - d.startScreen.y);
         if (!d.moved && sd < CLICK_THRESHOLD_PX) return { type: 'none' };   // AC5: click, not resize
         if (!d.moved) { d.moved = true; this.store.pushState(d.snapshot); } // AC4: exactly one entry
@@ -261,6 +343,7 @@ export class ToolManager {
     if (!this.drag) return { type: 'none' };
     const d = this.drag;
     this.drag = null;
+    this.activeGuides = [];   // S9: guides are TRANSIENT — cleared on every mouseup path
     switch (d.kind) {
       case 'pan':
         return { type: 'cursor', cursor: 'default' };
@@ -282,8 +365,20 @@ export class ToolManager {
         return { type: 'elements', resized: true };
       }
       case 'create': {
-        const r = this._createRect(d);
+        let r = this._createRect(d);
         if (!r || r.w < MIN_SHAPE_SIZE_W || r.h < MIN_SHAPE_SIZE_W) return { type: 'discarded' };
+        // S9: snap the COMMITTED rect to the grid — position AND size, so every edge lands on a
+        // grid line (x and w are both multiples => x+w is too). Alt bypasses. Size snapping never
+        // shrinks below MIN_SHAPE_SIZE_W. Line/arrow carry from/to instead of x/y: out of scope.
+        if (!ev.altKey && this.snapPrefs.grid && r.x !== undefined) {
+          const step = gridStepFor(this.viewport.scale || 1);
+          r = {
+            ...r,
+            x: snapValue(r.x, step), y: snapValue(r.y, step),
+            w: Math.max(MIN_SHAPE_SIZE_W, snapValue(r.w, step)),
+            h: Math.max(MIN_SHAPE_SIZE_W, snapValue(r.h, step)),
+          };
+        }
         return this._commitCreate(d.shapeType, r);
       }
       case 'freehand': {
@@ -299,7 +394,7 @@ export class ToolManager {
         const tiny = Math.hypot(ev.x - d.origin.x, ev.y - d.origin.y) < CLICK_THRESHOLD_PX;
         if (tiny) return { type: 'none' };                   // background click already handled
         const ids = [];
-        for (const el of this.store.elements) {
+        for (const el of this.interactiveElements()) {   // F3 S1: marquee respects the active layer
           const b = bboxOfElement(el);
           if (r.w <= 0 && r.h <= 0) continue;
           if (rectsIntersect(b, r)) ids.push(el.id);

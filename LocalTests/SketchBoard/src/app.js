@@ -6,16 +6,39 @@
 import { Store } from './store.js';
 import { Viewport } from './viewport.js';
 import { ToolManager, TOOLS, ZOOM_FACTOR } from './tools.js';
-import { sceneToSvg, selectionOverlaySvg, gridMarkup, elementToSvg, swatchMarkup, SWATCH_W, SWATCH_H } from './render.js';
-import { STYLE_PRESETS, DEFAULT_STYLE, FONT_FAMILIES, collectUsedStyles, collectPresetStyles, styleKeyOf, swatchPatchOf } from './styles.js';
+import { normalizeRect } from './geometry.js';   // B3/NB-2: preview normalization reuses the PURE module (private copy deleted)
+import { sceneToSvg, selectionOverlaySvg, gridMarkup, elementToSvg } from './render.js';   // Q2 stage 2: swatch builders' render deps moved to swatchGallery.js
+import { DEFAULT_STYLE, FONT_FAMILIES, collectUsedStyles, collectPresetStyles, styleKeyOf, swatchPatchOf } from './styles.js';
 import { buildSvgDocument, buildDownloadName, pngPixelSize, exportBounds } from './export.js';
-import { STORAGE_KEY, loadSavedDoc, inspectSavedDoc, inspectDocString, isProtectedStatus, isResetRequested, createAutosave, DEFAULT_DEBOUNCE_MS } from './persistence.js';
+import { el } from './domUtil.js';   // Q2 stage 2: single DOM-factory definition
+import { browserLoadImageFile, pickImageData } from './imagePicker.js';   // Q2 stage 3: F4 picker seam extracted
+import { buildSwatchBox, makeSwatchButton, styleBits } from './swatchGallery.js';   // Q2 stage 2: S6 builders extracted
+import { buildHelpPanel } from './helpPanel.js';   // Q2 stage 1: S7 manual builder extracted (wiring stays here)
+import { buildLayersPanel } from './layersPanel.js';   // F3: layer management panel (own module per review_Q2_split observation #4)
+import { STORAGE_KEY, loadSavedDoc, migrateSavedDoc, migrateDocString, inspectSavedDoc, inspectDocString, isProtectedStatus, isResetRequested, createAutosave, DEFAULT_DEBOUNCE_MS,
+  // S9: user snapping preferences live under their OWN key (never in the doc envelope).
+  loadPrefs, savePrefs } from './persistence.js';
 
 export const SHORTCUT_TOOLS = { v: 'select', h: 'hand', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', p: 'path', t: 'text' };
 export const TRIANGLE_SHORTCUT = 'y';
-export const IMAGE_SHORTCUT_HINT = 'i';   // lives in EXTRA_TOOL_SHORTCUTS below
 // NOTE (tester T4): 'd' is RESERVED for Ctrl+D duplicate — never a bare tool key.
 export const EXTRA_TOOL_SHORTCUTS = { j: 'diamond', k: 'star', i: 'image' };
+// T10 round-4 diagnostic marker (session 6): a cache-busting build tag. If a browser keeps
+// serving an OLD app.js after a refresh, __sketchboard.build tells us instantly instead of
+// another blind fix round. Exposed on window.__sketchboard at boot (see diagnostic seam).
+export const APP_BUILD = 'session6-t10fix';
+// T10 round 4: the NATIVE double-click criteria we reproduce ourselves when the browser cannot
+// deliver dblclick at all. Client probe evidence: pressing on <text> glyphs fires mousedown+mouseup
+// but NO click/dblclick, because press #1's render() replaces gScene.innerHTML and destroys the
+// target node before press #2 lands. ~500ms / ~5px screen distance matches platform conventions.
+const TEXT_DBLCLICK_MAX_MS = 500;
+const TEXT_DBLCLICK_MAX_PX = 5;
+/** NB-9 (client): THE ONE authoritative keymap. Before this, TRIANGLE_SHORTCUT lived OUTSIDE
+ *  both maps and every consumer spread them by hand - so 'y' was exported, documented-ish,
+ *  unit-tested AS DATA (app.test.js:118 built its own merged object) and yet never consulted by
+ *  the keydown handler: pressing y did nothing. Both consumers (keydown + the generated manual)
+ *  now read THIS map, and tests/nb_fixes.test.js PRESSes every key to prove behaviour, not data. */
+export const LIVE_TOOL_SHORTCUTS = { ...SHORTCUT_TOOLS, ...EXTRA_TOOL_SHORTCUTS, [TRIANGLE_SHORTCUT]: 'triangle' };
 
 /** S6c (client): below this window width the style bar genuinely cannot fit its ten
  *  controls AND two miniature galleries, so the galleries fold behind a dropdown toggle.
@@ -25,10 +48,16 @@ export const EXTRA_TOOL_SHORTCUTS = { j: 'diamond', k: 'star', i: 'image' };
  *  chrome, rounded down to a value where overflow is certain rather than possible. */
 export const COMPACT_MAX_WIDTH = 1000;
 
+// NB-3 (backlog CLOSED session 6): the wheel-tuning numbers were magic literals inside
+// wheelFactor(); named here so their meaning lives at the definition site. Values UNCHANGED —
+// behaviour pinned by app.test.js ('line-deltaMode amplified ~40x') stays green untouched.
+export const WHEEL_LINE_MODE_PX = 40;         // deltaMode 1 (DOM_DELTA_LINE): lines -> pixel-equivalent per notch
+export const WHEEL_PINCH_INTENSITY = 2.5;     // ctrlKey (trackpad pinch) multiplies zoom intensity
+
 /** Wheel -> zoom factor. ctrlKey = trackpad pinch. deltaMode 1 = lines. */
 export function wheelFactor(deltaY, deltaMode, ctrlKey) {
-  const unit = deltaMode === 1 ? 40 : 1;
-  const intensity = ctrlKey ? 2.5 : 1;
+  const unit = deltaMode === 1 ? WHEEL_LINE_MODE_PX : 1;
+  const intensity = ctrlKey ? WHEEL_PINCH_INTENSITY : 1;
   return Math.pow(ZOOM_FACTOR, -deltaY * unit * intensity);
 }
 
@@ -57,6 +86,10 @@ export function boot(root, deps = {}) {
   const viewport = new Viewport(0, 0, 1);
   const size = () => ({ width: root.clientWidth || 1280, height: root.clientHeight || 800 });
   const tools = new ToolManager(store, viewport, { getSize: size });
+  // S9: restore the user's snapping prefs (menu checkmark toggles; BOTH default OFF per client).
+  const s9prefs = loadPrefs(env.storage);
+  tools.snapPrefs.grid = s9prefs.grid;
+  tools.snapPrefs.guides = s9prefs.guides;
 
   // ---------- skeleton ----------
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -104,18 +137,8 @@ export function boot(root, deps = {}) {
   // Clicking either applies that style to the CURRENT SELECTION (no selection => inert,
   // see D-S6-3). Two separate boxes, side by side, at the end of the bar.
   // ---------------------------------------------------------------------------
-  function buildSwatchBox(cls, labelText) {
-    const box = el('div', 'preset-box ' + cls);
-    box.appendChild(el('span', 'preset-label', labelText));
-    const strip = el('div', 'swatch-strip');
-    box.appendChild(strip);
-    return { box, strip };
-  }
   const recentBox = buildSwatchBox('recent-styles', 'Recent');
   const presetGallery = buildSwatchBox('preset-styles', 'Presets');
-  // STYLE_PRESETS stays referenced here on purpose: app.test.js pins "presets reachable"
-  // from app.js, and this is the honest one-line proof that the gallery reads them.
-  void STYLE_PRESETS;
   // S6c (client): on a narrow window the two galleries would push the ten live controls off
   // screen, so they live inside ONE collapsible container with a toggle. Deliberate design:
   //   * WIDE  -> container is plain static content, toggle hidden: zero extra clicks, the
@@ -169,6 +192,10 @@ export function boot(root, deps = {}) {
     ['go-center', 'Go to center'],
     ['clear', 'Clear canvas'],
     ['help', 'Manual & keys'],           // S7: in-app reference card (client request)
+    // S8 (client mockup): the 'Layers…' entry is REMOVED — layers now have their own toggle
+    // button next to the burger. Menu pin widened 7->8 by F3, narrowed back 8->7 here deliberately.
+    ['snap-grid', 'Snap to grid'],       // S9: checkmark toggle (client Q1: "in the menu check marks")
+    ['smart-guides', 'Smart guides'],    // S9: checkmark toggle; both DEFAULT OFF (client decision)
   ];
   for (const [action, label] of MENU_ACTIONS) {
     const b = el('button', 'menu-item', label);
@@ -176,8 +203,35 @@ export function boot(root, deps = {}) {
     b.addEventListener('click', () => runMenuAction(action));
     menu.appendChild(b);
   }
-  burger.addEventListener('click', () => menu.classList.toggle('open', !menu.classList.contains('open')));
-  root.append(burger, menu);
+  // S9: checkmark state for the two snapping toggles. aria-pressed mirrors the ✓ so assistive
+  // tech announces state; labels are re-rendered from prefs on every toggle and once at boot.
+  const menuCheckButtons = {};
+  for (const b of menu.children) {
+    if (b.dataset && (b.dataset.action === 'snap-grid' || b.dataset.action === 'smart-guides')) menuCheckButtons[b.dataset.action] = b;
+  }
+  function syncMenuChecks() {
+    const set = (action, on, label) => {
+      const b = menuCheckButtons[action];
+      if (!b) return;
+      b.textContent = on ? `${label} \u2713` : label;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    set('snap-grid', tools.snapPrefs.grid, 'Snap to grid');
+    set('smart-guides', tools.snapPrefs.guides, 'Smart guides');
+  }
+  syncMenuChecks();   // initial state from the persisted prefs (applied right after ToolManager)
+
+  burger.addEventListener('click', () => {
+    menu.classList.toggle('open', !menu.classList.contains('open'));
+    syncLayersPlacement();   // S8 round 2: the card follows the menu (below it when open, up when closed)
+  });
+  // S8 (client mockup): dedicated Layers toggle icon, LEFT of the burger. Glyph ⧉ (two joined
+  // squares — classic layers mark); title carries the name for hover/AT. Wiring target is the
+  // hoisted toggleLayers() declared further down (function declarations hoist within boot()).
+  const layersBtn = el('button', 'layers-btn', '\u29C9');
+  layersBtn.title = 'Layers';
+  layersBtn.addEventListener('click', () => toggleLayers());
+  root.append(layersBtn, burger, menu);
 
   // MAJOR-4: while a payload we cannot represent sits under our key, the board is
   // READ-ONLY and the HUD carries a PINNED explanation. Pinning matters: render()
@@ -187,99 +241,26 @@ export function boot(root, deps = {}) {
   function toast(msg) { if (!pinnedMsg) hud.textContent = msg; }
   function pinMessage(msg) { pinnedMsg = msg; hud.textContent = msg; }
 
-  // ---------- S7: in-app manual / key-command overlay (client request) ----------
-  // Built ONCE from DOM APIs + textContent (never innerHTML - the app.test.js whitelist still
-  // holds) and REUSED on every toggle, so repeated clicks cannot pile up panels.
-  // The tool rows are GENERATED from the live SHORTCUT_TOOLS / EXTRA_TOOL_SHORTCUTS maps: a
-  // shortcut added to the keymap shows up in the manual automatically, and a test asserts that
-  // coupling (S7-3). Hand-written docs drift; generated ones cannot.
-  const TOOL_BLURB = {
-    select: 'Select, move, resize', hand: 'Pan the canvas', rect: 'Rectangle', ellipse: 'Ellipse',
-    triangle: 'Triangle', diamond: 'Diamond', star: 'Star', line: 'Line', arrow: 'Arrow',
-    path: 'Freehand draw', text: 'Place text', image: 'Place an image file',
-  };
+  // ---------- S7: in-app manual (builder extracted to helpPanel.js in Q2 stage 1; wiring stays here) ----------
   let helpPanel = null;
-  function kbdRow(keysArr, desc) {
-    const row = el('div', 'help-row');
-    const keys = el('span', 'help-keys');
-    for (const k of keysArr) keys.appendChild(el('kbd', 'kbd', k));
-    row.append(keys, el('span', 'help-desc', desc));   // SAFE: textContent only
-    return row;
-  }
-  function helpSection(title, rows) {
-    const s = el('div', 'help-section');
-    s.appendChild(el('div', 'help-section-title', title));
-    const g = el('div', 'help-grid');
-    for (const r of rows) g.appendChild(r);
-    s.appendChild(g);
-    return s;
-  }
-  function buildHelpPanel() {
-    const scrim = el('div', 'help-panel'); scrim.hidden = true;
-    const card = el('div', 'help-card');
-    const head = el('div', 'help-head');
-    head.appendChild(el('div', 'help-title', 'SketchBoard \u00b7 quick manual'));
-    const close = el('button', 'help-close', '\u00d7');
-    close.type = 'button'; close.title = 'Close (Esc)';
-    close.addEventListener('click', () => { scrim.hidden = true; });
-    head.appendChild(close);
-    card.appendChild(head);
-
-    // --- tools: derived from the LIVE keymap, never typed by hand
-    const live = { ...SHORTCUT_TOOLS, ...EXTRA_TOOL_SHORTCUTS };
-    const toolRows = Object.keys(live)
-      .sort((a, b) => live[a].localeCompare(live[b]))
-      .map((key) => kbdRow([key], `${live[key]} \u2014 ${TOOL_BLURB[live[key]] || live[key]}`));
-    card.appendChild(helpSection('Tools (press a letter)', toolRows));
-
-    card.appendChild(helpSection('Edit', [
-      kbdRow(['Ctrl', 'Z'], 'Undo'),
-      kbdRow(['Ctrl', 'Shift', 'Z'], 'Redo (or Ctrl+Y)'),
-      kbdRow(['Ctrl', 'D'], 'Duplicate the selection'),
-      kbdRow(['Delete', 'or', 'Backspace'], 'Delete the current selection'),
-      kbdRow(['Esc'], 'Deselect \u00b7 close panels \u00b7 close this manual (Escape)'),
-    ]));
-
-    card.appendChild(helpSection('Canvas', [
-      kbdRow(['Wheel'], 'Zoom at the cursor'),
-      kbdRow(['Ctrl', 'Wheel'], 'Finer zoom (trackpad pinch)'),
-      kbdRow(['Middle-click', '+ drag'], 'Pan the canvas'),
-      kbdRow(['Space', '+ drag'], 'Pan without leaving your tool'),
-      kbdRow(['Right-click'], 'Properties panel for what you hit'),
-      kbdRow(['Double-click', 'status bar'], 'Reset zoom to exactly 100%'),
-    ]));
-
-    card.appendChild(helpSection('Shapes & images', [
-      kbdRow(['Drag corners'], 'Resize any shape freely (shapes always free-deform)'),
-      kbdRow(['Images'], 'Aspect ratio LOCKED by default \u00b7 hold Shift to free it'),
-      kbdRow(['Image tool', '+ click'], 'Places the picked file centred, then hands back to Select'),
-      kbdRow(['Right-click', '· original size'], 'Restore an image to its natural pixel size'),
-    ]));
-
-    card.appendChild(helpSection('Text', [
-      // THE CLIENT SENTENCE, stated accurately: the gesture is a DOUBLE-CLICK, and because
-      // hit-testing reads the element itself (not the handle chrome), it keeps working when the
-      // double-click lands on the selection handles sitting over the glyphs.
-      kbdRow(['Double-click'], 'Edit text \u2014 aim anywhere on the text, INCLUDING over '
-        + 'its selection handles; Enter saves, Esc cancels'),
-      kbdRow(['Text tool', '+ click'], 'Place a new text box'),
-    ]));
-
-    card.appendChild(helpSection('Style', [
-      kbdRow(['Style bar'], 'Mirrors the selected object \u00b7 new shapes inherit it'),
-      kbdRow(['Recent / Presets'], 'Click a miniature to style the current selection'),
-    ]));
-
-    scrim.appendChild(card);
-    // Click the dim backdrop (not the card) to dismiss.
-    scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) scrim.hidden = true; });
-    return scrim;
-  }
   // Built AT BOOT (hidden), not lazily: the reference card is part of the shell, so it exists
   // for inspection/keyboard focus from the first frame, and exactly one node can ever exist.
-  helpPanel = buildHelpPanel();
+  helpPanel = buildHelpPanel({ liveShortcuts: LIVE_TOOL_SHORTCUTS });
   root.appendChild(helpPanel);
   function toggleHelp() { helpPanel.hidden = !helpPanel.hidden; }
+
+  // ---------- F3: layers panel (builder lives in layersPanel.js; wiring stays here) ----------
+  const layersUI = buildLayersPanel({ store, render });
+  root.appendChild(layersUI.panel);
+  function toggleLayers() { layersUI.toggle(); }
+  // S8 position round 2 (client): the card parks BELOW the burger menu while it is open and moves
+  // up under the icon row when closed. Class-driven on purpose: the DOM stub has no layout engine
+  // (offsetHeight reads 0), so CSS owns the pixels and this line owns the STATE - testable headlessly.
+  // (Function declaration hoists within boot(); the burger handler above only runs after boot.)
+  function syncLayersPlacement() {
+    layersUI.panel.classList.toggle('below-menu', menu.classList.contains('open'));
+  }
+  syncLayersPlacement();   // initial state: the menu AUTO-OPENS at boot (T7), so start parked below it
 
   function runMenuAction(action) {
     switch (action) {
@@ -290,6 +271,17 @@ export function boot(root, deps = {}) {
       case 'save-disk': return doSaveDisk();
       case 'open-disk': return doOpenDisk();
       case 'help': return toggleHelp();
+      // S8: no 'layers' case — the menu entry was removed by client request; the dedicated
+      // .layers-btn below calls toggleLayers() directly (runMenuAction is menu-only now).
+      // S9: the two snapping toggles flip the live pref, persist under their OWN key, and repaint.
+      case 'snap-grid':
+        tools.snapPrefs.grid = !tools.snapPrefs.grid;
+        savePrefs(env.storage, tools.snapPrefs);
+        syncMenuChecks(); render(); return undefined;
+      case 'smart-guides':
+        tools.snapPrefs.guides = !tools.snapPrefs.guides;
+        savePrefs(env.storage, tools.snapPrefs);
+        syncMenuChecks(); render(); return undefined;
       default: return undefined;
     }
   }
@@ -432,13 +424,23 @@ export function boot(root, deps = {}) {
     }
     if (!picked || typeof picked.text !== 'string') return;              // cancel: silent no-op
     const verdict = inspectDocString(picked.text);                       // validate BEFORE touching anything
-    if (verdict.status !== 'ok') {
+    let docText = picked.text;
+    if (verdict.status === 'older-version') {
+      // F3-PIN-1: v1 files auto-migrate at the disk door too (client S4). Refusal toasts and
+      // leaves the board untouched exactly like any other bad file (F6-4) — no lock on refusal.
+      const m = migrateDocString(picked.text);
+      if (m.status !== 'ok') {
+        toast(`Cannot open ${picked.name || 'file'}: ${diskRefusalReason(m)}`);
+        return;
+      }
+      docText = JSON.stringify(m.doc);
+    } else if (verdict.status !== 'ok') {
       toast(`Cannot open ${picked.name || 'file'}: ${diskRefusalReason(verdict)}`);
       return;                                                            // board/storage untouched (F6-4)
     }
     const prevSnapshot = store.snapshot();                               // capture BEFORE mutating...
     try {
-      store.fromJSON(JSON.parse(picked.text));                           // ...fromJSON clears history itself,
+      store.fromJSON(JSON.parse(docText));                               // ...fromJSON clears history itself,
       store.pushState(prevSnapshot);                                     // so the undo point is pushed AFTER (D-F6-2)
     } catch (e) {
       toast(`Cannot open ${picked.name || 'file'}: damaged despite validation (${e && e.message ? e.message : e})`);
@@ -469,6 +471,9 @@ export function boot(root, deps = {}) {
 
   // ---------- rendering ----------
   let preview = null; // transient drag preview descriptor
+  // T10 r4 double-press detection state (evaluated in the window mouseup handler below):
+  let pressStart = null;     // {t,x,y} of the current left-button press on the scene, else null
+  let lastTinyPress = null;  // {t,x,y} of the previous completed tiny press, else null
   function render() {
     const { width, height } = size();
     svg.setAttribute('width', width); svg.setAttribute('height', height);
@@ -480,12 +485,15 @@ export function boot(root, deps = {}) {
     const cameraTransform = `translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`;
     gScene.setAttribute('transform', cameraTransform);
     gOverlay.setAttribute('transform', cameraTransform);
-    gScene.innerHTML = sceneToSvg(store.elements);                   // SAFE: render.js escapes all user data
-    gOverlay.innerHTML = selectionOverlaySvg(store.selectedElements(), viewport.scale) + previewMarkup();
+    gScene.innerHTML = sceneToSvg(store.paintOrder());                // F3 D-F3-2: paint order is DERIVED (layers back->front, elements within a layer in array order). SAFE: render.js escapes all user data
+    // S9: third argument = transient smart-guide lines (empty unless a guided move drag is live).
+    // The innerHTML whitelist pin still matches this exact call shape — no security widening.
+    gOverlay.innerHTML = selectionOverlaySvg(store.selectedElements(), viewport.scale, tools.activeGuides) + previewMarkup();
     hud.textContent = pinnedMsg || `${store.elements.length} objects · zoom ${(viewport.scale * 100).toFixed(0)}% · ${tools.tool}`;
     syncToolbar();
     syncStyleControls();                                      // S5-UI: bar mirrors the selection
     syncSwatchGalleries();                                    // S6: recent + preset miniatures
+    layersUI.sync();                                          // F3: layer rows (signature-guarded)
     syncResponsiveBar();                                      // S6c: fold galleries when narrow
     if (editingId) positionTextEditor();                      // T5-A6: editor tracks camera
   }
@@ -532,16 +540,19 @@ export function boot(root, deps = {}) {
     if (shapeType === 'line' || shapeType === 'arrow') {
       return store.createElement(shapeType, { from: { ...rect.from }, to: { ...rect.to } });
     }
-    const n = normalizeForPreview(rect);
+    const n = normalizeRect(rect);   // B3/NB-2: identical maths, ONE definition (geometry.js)
     if (!(n.w > 0) || !(n.h > 0)) return null;
     return store.createElement(shapeType, { x: n.x, y: n.y, w: n.w, h: n.h });
   }
-  const normalizeForPreview = (r) => ({
-    x: Math.min(r.x, r.x + r.w), y: Math.min(r.y, r.y + r.h), w: Math.abs(r.w), h: Math.abs(r.h),
-  });
 
   function syncToolbar() {
-    for (const b of toolbar.querySelectorAll('.tool-btn')) b.classList.toggle('active', b.dataset.tool === tools.tool);
+    // A11Y-2: aria-pressed mirrors the visual active state so screen readers announce WHICH tool
+    // is selected (the class alone is invisible to AT). Runs from render(), same cadence as before.
+    for (const b of toolbar.querySelectorAll('.tool-btn')) {
+      const on = b.dataset.tool === tools.tool;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
   }
   function setTool(t) {
     tools.setTool(t); closePanel(); closeTextEditor(); render();
@@ -584,24 +595,6 @@ export function boot(root, deps = {}) {
   // Presets are static for the lifetime of the build -> canonicalise once, never per render.
   const PRESET_SWATCHES = collectPresetStyles();
 
-  /** Paint ONE swatch: a real <svg> holding the miniature that render.swatchMarkup produced
-   *  from a synthetic rect. app.js never hand-builds the artwork - escaping lives in render.js. */
-  function makeSwatchButton(style, title, ariaLabel, onClick) {
-    const b = el('button', 'swatch');
-    b.title = title;                                   // SAFE: textContent-equivalent property
-    b.setAttribute('aria-label', ariaLabel);
-    b.type = 'button';
-    const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    art.setAttribute('class', 'swatch-svg');
-    art.setAttribute('viewBox', `0 0 ${SWATCH_W} ${SWATCH_H}`);
-    art.innerHTML = swatchMarkup(style);               // WHITELISTED: render.js escapes all data
-    b.appendChild(art);
-    const tag = el('span', 'swatch-name');
-    tag.textContent = title;                           // SAFE: textContent only
-    b.appendChild(tag);
-    b.addEventListener('click', onClick);
-    return b;
-  }
 
   function clearChildren(n) {
     // Element.remove() exists in the browser AND in the DOM stub; removeChild does not.
@@ -662,10 +655,11 @@ export function boot(root, deps = {}) {
       recentBox.strip.appendChild(hint);
     }
     for (const u of used) {
-      const label = styleSummary(u.style);
+      const label = styleBits(u.style, 'tooltip');              // TOOLTIP/toast: the FULL truth
       recentBox.strip.appendChild(makeSwatchButton(
         u.style,
-        `${label}${u.count > 1 ? ` · ${u.count}×` : ''}`,
+        styleBits(u.style, 'label', u.count),                   // VISIBLE: truth-first, survives ellipsis
+        `${label}${u.count > 1 ? ` · ${u.count}×` : ''}`, // TOOLTIP: unchanged full truth
         // PAINT from the canonical copy (deterministic), APPLY from the RAW element style:
         // swatchPatchOf() is then the single authority on what a click writes. Feeding the
         // click pre-normalised data made that authority untestable (surviving mutant M67).
@@ -675,50 +669,27 @@ export function boot(root, deps = {}) {
     clearChildren(presetGallery.strip);
     for (const p of PRESET_SWATCHES) {
       presetGallery.strip.appendChild(makeSwatchButton(
-        p.style, p.name, `Apply preset ${p.name}`, () => applySwatchStyle(p.raw, `Preset ${p.name}`),
+        p.style,
+        styleBits(p.style, 'label', 1, p.name),                 // VISIBLE: "@24 dashed · bold"
+        p.name,                                          // TOOLTIP: unchanged (tests pin this)
+        `Apply preset ${p.name}`,
+        () => applySwatchStyle(p.raw, `Preset ${p.name}`),
       ));
     }
   }
 
-  /** Human-readable one-liner for a swatch (tooltip + toast). Built from textContent-safe
-   *  strings only; never interpolated into markup. */
-  function styleSummary(s) {
-    const bits = [];
-    bits.push(s.fillEnabled ? `fill ${s.fill}` : 'no fill');
-    bits.push(s.strokeEnabled ? `stroke ${s.stroke} @${s.strokeWidth}` : 'no stroke');
-    if (s.dash && s.dash !== 'solid') bits.push(s.dash);
-    if (Number(s.opacity) < 1) bits.push(`alpha ${s.opacity}`);
-    return bits.join(' · ');
-  }
 
   // ---------- F4: image picker seam ----------
+
   async function armImagePicker() {
-    let picked = null;
-    try { picked = await env.loadImageFile(); }       // null = cancelled (silent, F4-4)
-    catch (e) { toast(`Could not open image: ${e && e.message ? e.message : e}`); return; }
-    if (!picked || typeof picked.dataUrl !== 'string') return;
-    if (!picked.dataUrl.startsWith('data:image/')) { toast('That file is not an image'); return; }   // F4-5
-    const dims = (picked.width > 0 && picked.height > 0)
-      ? { width: picked.width, height: picked.height }   // seam may supply natural size...
-      : await probeImageSize(picked.dataUrl);             // ...else measure via ImageCtor seam
-    if (!dims) { toast('Could not read image dimensions'); return; }
+    // Q2 stage 3: load+validate+measure now live in imagePicker.js (pickImageData); the wiring
+    // half below is unchanged - same tool guard, same ghost paint, same toasts.
+    const picked = await pickImageData(env, toast);
+    if (!picked) return;
     if (tools.tool !== 'image') return;                   // user switched tools while picking
-    tools.armImage({ src: picked.dataUrl, width: dims.width, height: dims.height });
+    tools.armImage({ src: picked.dataUrl, width: picked.width, height: picked.height });
     render();   // S5-F4c: paint the ghost straight away (derived live in imageGhostMarkup)
     toast('Click the canvas to place the image');
-  }
-  function probeImageSize(src) {
-    return new Promise((resolve) => {
-      if (typeof env.ImageCtor !== 'function') { resolve(null); return; }
-      let settled = false;
-      const done = (w, h) => { if (!settled) { settled = true; resolve(w > 0 && h > 0 ? { width: w, height: h } : null); } };
-      try {
-        const img = new env.ImageCtor();
-        img.onload = () => done(img.naturalWidth || img.width || 0, img.naturalHeight || img.height || 0);
-        img.onerror = () => done(0, 0);
-        img.src = src;
-      } catch (e) { done(0, 0); }
-    });
   }
 
   store.onChange(render);
@@ -730,12 +701,14 @@ export function boot(root, deps = {}) {
   svg.addEventListener('contextmenu', (e) => { e.preventDefault(); openPanel(e); });
   svg.addEventListener('mousedown', (e) => {
     if (e.button === 1) e.preventDefault(); // kill autoscroll
+    // T10 r4: remember left-button presses for double-press detection (see window mouseup).
+    pressStart = e.button === 0 ? { t: Date.now(), x: e.clientX, y: e.clientY } : null;
     if (e.button === 2) return;             // right click = properties only
-    const res = tools.pointerDown({ button: e.button, shiftKey: e.shiftKey, ...toScreen(e) });
+    const res = tools.pointerDown({ button: e.button, shiftKey: e.shiftKey, altKey: e.altKey, ...toScreen(e) });
     handle(res);
   });
   window.addEventListener('mousemove', (e) => {
-    const res = tools.pointerMove(toScreen(e));
+    const res = tools.pointerMove({ ...toScreen(e), altKey: e.altKey });   // S9: Alt = snap bypass (live)
     if (res.type === 'preview-create') {
       const el = shapePreviewElement(res.shapeType, res.rect);
       preview = el ? { kind: 'shape', el } : null;
@@ -766,14 +739,48 @@ export function boot(root, deps = {}) {
     // cursor position until some unrelated repaint erased it.
     const hadPreview = !!preview;
     preview = null;
-    const res = tools.pointerUp(toScreen(e));
+    const res = tools.pointerUp({ ...toScreen(e), altKey: e.altKey });     // S9: create-commit bypass
     if (res.type === 'edit-text') startTextEditor(res.id);
     handle(res);
     if (hadPreview && res.type === 'none') render();
+    // T10 round 4 (client browser evidence, tests/t10_round4.test.js): when our own render()
+    // replaces the node under the cursor between presses, browsers may NEVER fire click/dblclick
+    // on glyphs - so the dblclick handler below cannot be the only door to editing. Detect the
+    // double-press from the events that DO fire (mousedown recorded above + this mouseup), with
+    // native criteria, and resolve the TEXT verb via pickText. The native handler stays for scenes
+    // where nodes survive; both paths are idempotent via the editingId guards.
+    const nowMs = Date.now();
+    if (pressStart) {
+      const tiny = Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) <= TEXT_DBLCLICK_MAX_PX;
+      if (tiny && lastTinyPress
+          && nowMs - lastTinyPress.t <= TEXT_DBLCLICK_MAX_MS
+          && Math.hypot(e.clientX - lastTinyPress.x, e.clientY - lastTinyPress.y) <= TEXT_DBLCLICK_MAX_PX) {
+        const hit = tools.pickText(viewport.screenToWorld(toScreen(e)));
+        if (hit && editingId !== hit.id) startTextEditor(hit.id);
+        lastTinyPress = null;                 // consume the pair: a third press starts fresh
+      } else {
+        lastTinyPress = tiny ? { t: nowMs, x: e.clientX, y: e.clientY } : null;
+      }
+      pressStart = null;
+    }
   });
   svg.addEventListener('dblclick', (e) => {
-    const hit = tools.pick(viewport.screenToWorld(toScreen(e)));
-    if (hit && hit.type === 'text') startTextEditor(hit.id);
+    // T10 round 3: resolve with pickText(), NOT pick(). See tools.pickText for why topmost-wins
+    // made double-click-on-text fail wherever any shape was painted above the glyphs.
+    const w = viewport.screenToWorld(toScreen(e));
+    const hit = tools.pickText(w);
+    // T10 r4 idempotence: the manual double-press detector may have opened this very editor
+    // already (browsers where dblclick DOES fire would otherwise stack a second editor and drop
+    // uncommitted typing). Same text under edit => nothing to do.
+    if (hit) { if (editingId === hit.id) return; startTextEditor(hit.id); return; }
+    // No silent no-op: a press that appears to do nothing is indistinguishable from a broken app,
+    // and silence is what hid this bug for two rounds. But be PRECISE about when to speak:
+    //   - a NON-TEXT element under the cursor -> stay silent. The preceding mousedown already
+    //     selected it, so the gesture DID something; saying "no text here" would be a lie about
+    //     an action that worked (and would fire on every double-clicked shape).
+    //   - truly nothing under the cursor -> guide the user, since that is the case where they are
+    //     most likely hunting for a response.
+    if (!tools.pick(w)) toast('Nothing here \u2014 double-click on text to edit it');
   });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -799,11 +806,12 @@ export function boot(root, deps = {}) {
       // S7: Esc also dismisses the manual, WITHOUT losing its original meanings (deselect,
       // close properties panel, cancel text editing) - all three still run below.
       if (helpPanel && !helpPanel.hidden) helpPanel.hidden = true;
+      if (!layersUI.panel.hidden) layersUI.panel.hidden = true;   // F3: Esc also dismisses the layers panel
       store.clearSelection(); closePanel(); closeTextEditor(); render(); return;
     }
     if (e.key === ' ') { const r = tools.keydown({ key: ' ', repeat: e.repeat }); handle(r); if (r.type === 'cursor') svg.style.cursor = r.cursor; return; }
     const k = e.key.toLowerCase();
-    const tool = SHORTCUT_TOOLS[k] || EXTRA_TOOL_SHORTCUTS[k];
+    const tool = LIVE_TOOL_SHORTCUTS[k];
     if (tool) setTool(tool);
   });
   window.addEventListener('keyup', (e) => { const r = tools.keyup({ key: e.key }); handle(r); });
@@ -968,7 +976,34 @@ export function boot(root, deps = {}) {
   const api = { store, viewport, tools, render, setTool, startTextEditor, wheelFactor,
     autosave, flushAutosave: () => autosave.flush(), runMenuAction,
     get readOnly() { return readOnly; },
-    exportSvgString: () => buildSvgDocument(store.elements) };
+    exportSvgString: () => buildSvgDocument(store.paintOrder()) };
+
+  // ---------- T10 round-4 diagnostic seam (session 6; disclosed in MEMORY.md + gate) ----------
+  // The client reports double-click-on-text FAILING IN THE BROWSER while every headless test
+  // passes. That gap is structural: dom_stub does NOT bubble events (dispatch targets the svg
+  // directly), has no CSS engine, and render() replaces gScene.innerHTML between the two clicks
+  // of a real double-click - none of which any stub test can observe. A fourth blind fix would
+  // repeat the round-1/2 mistake. This seam lets the CLIENT's own browser MEASURE the live build:
+  //   __sketchboard.build            -> is his copy current? (cache-busting marker)
+  //   __sketchboard.diagnose(cx, cy) -> EXACTLY what the dblclick handler resolves at raw client
+  //                                     coordinates: same toScreen + screenToWorld + pickText path.
+  // Read-only diagnostics; no behaviour change. Guarded for Node (tests import without a window).
+  if (typeof window !== 'undefined') {
+    window.__sketchboard = {
+      build: APP_BUILD, store, viewport, tools, render, setTool, startTextEditor,
+      get readOnly() { return readOnly; },
+      diagnose(clientX, clientY) {
+        const w = viewport.screenToWorld(toScreen({ clientX, clientY }));
+        const t = tools.pickText(w);
+        const a = tools.pick(w);
+        return {
+          world: { x: Math.round(w.x), y: Math.round(w.y) }, scale: +viewport.scale.toFixed(3),
+          textHit: t ? { id: t.id, text: String(t.text).slice(0, 30) } : null,
+          anyHit: a ? { id: a.id, type: a.type } : null,
+        };
+      },
+    };
+  }
 
   // ---------- boot state: #reset > saved doc > welcome seed (R5) ----------
   // MAJOR-4: ONE verdict drives everything. Only 'none' (nothing stored) may ever be
@@ -979,7 +1014,10 @@ export function boot(root, deps = {}) {
   // fine, but letting the user draw on top of a payload we cannot read back would
   // reintroduce the exact clobber this ticket exists to prevent.
   const verdict = inspectSavedDoc(env.storage, STORAGE_KEY);
-  if (isProtectedStatus(verdict.status)) {
+  // F3-PIN-1: 'older-version' is NO LONGER auto-locked — v1 payloads auto-migrate at open
+  // (client decision S4). Every OTHER protected status still locks immediately; a migration
+  // that cannot represent its payload losslessly locks in the branch below (safety net kept).
+  if (isProtectedStatus(verdict.status) && verdict.status !== 'older-version') {
     readOnly = true;
     pinMessage(readOnlyReason(verdict));
   }
@@ -998,6 +1036,20 @@ export function boot(root, deps = {}) {
         readOnly = true;
         pinMessage('Saved board could not be opened \u2014 left untouched (read-only) to protect your work');
       }
+    }
+  } else if (verdict.status === 'older-version') {
+    // F3-PIN-1: AUTO-MIGRATE v1 -> v2 at the boot door (migrateDocString re-validates the
+    // migrated doc through the same single brain; refusal keeps the MAJOR-4 lock).
+    const m = migrateSavedDoc(env.storage, STORAGE_KEY);
+    if (m.status === 'ok') {
+      try { store.fromJSON(m.doc); }
+      catch (e) {
+        readOnly = true;
+        pinMessage('Saved board could not be opened \u2014 left untouched (read-only) to protect your work');
+      }
+    } else {
+      readOnly = true;
+      pinMessage(readOnlyReason(m));
     }
   }
   render();
@@ -1018,7 +1070,9 @@ function readOnlyReason(verdict) {
     case 'bad-element':
       return `Saved data contains an unknown element (${verdict.reason}) \u2014 left untouched (read-only).`;
     case 'older-version':
-      return 'Saved data uses an old schema this build cannot migrate yet \u2014 left untouched (read-only).';
+      // F3-PIN-1: v1 normally AUTO-MIGRATES; this message only surfaces when migration itself
+      // failed re-validation (defensive — migrateDocString reports the underlying defect instead).
+      return 'Saved data uses an old schema that could not be migrated \u2014 left untouched (read-only).';
     default:
       return 'Saved data cannot be opened \u2014 left untouched (read-only).';
   }
@@ -1059,58 +1113,6 @@ function resolveEnv(deps) {
   };
 }
 
-/** F4 default picker: File System Access API when present, else hidden <input type=file>
- *  accept=image/* + FileReader.readAsDataURL. Resolves {name,dataUrl} or null on cancel. */
-function browserLoadImageFile() {
-  const ACCEPT = { 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'] };
-  if (typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function') {
-    return window.showOpenFilePicker({ types: [{ description: 'Image', accept: ACCEPT }] })
-      .then(async (handles) => {
-        const [handle] = handles;
-        const file = await handle.getFile();
-        return { name: file.name, dataUrl: await readFileAsDataURL(file) };
-      }, () => null);                                              // AbortError -> cancel
-  }
-  return new Promise((resolve, reject) => {
-    if (typeof document === 'undefined') { reject(new Error('no DOM available to pick an image')); return; }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.style.display = 'none';
-    let settled = false;
-    input.addEventListener('cancel', () => { if (!settled) { settled = true; input.remove(); resolve(null); } });
-    input.addEventListener('change', () => {
-      if (settled) return;
-      settled = true;
-      const file = input.files && input.files[0];
-      input.remove();
-      if (!file) { resolve(null); return; }
-      readFileAsDataURL(file).then((dataUrl) => resolve({ name: file.name, dataUrl }), reject);
-    });
-    document.body && document.body.appendChild(input);
-    input.click();
-  });
-}
-
-function readFileAsDataURL(file) {
-  if (typeof file.arrayBuffer === 'function' && typeof btoa === 'function') {
-    return file.arrayBuffer().then((buf) => {
-      const bytes = new Uint8Array(buf);
-      let bin = '';
-      const CHUNK = 0x8000;                                        // avoid arg-count limits on big files
-      for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-      const mime = file.type || 'application/octet-stream';
-      return `data:${mime};base64,${btoa(bin)}`;
-    });
-  }
-  return new Promise((resolve, reject) => {
-    if (typeof FileReader === 'undefined') { reject(new Error('no FileReader available')); return; }
-    const fr = new FileReader();
-    fr.onload = () => resolve(String(fr.result));
-    fr.onerror = () => reject(fr.error || new Error('read failed'));
-    fr.readAsDataURL(file);
-  });
-}
 
 /** F6 default sink: Blob + <a download>. Mirrors browserDownload but kept separate —
  *  download() takes a mime/body contract for exports; saveFile is the document door. */
@@ -1199,12 +1201,6 @@ function browserDownload(name, body, mime) {
   a.remove();
 }
 
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text; // SAFE: textContent only
-  return n;
-}
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.getElementById('app')) {
   window.sketchboard = boot(document.getElementById('app'));

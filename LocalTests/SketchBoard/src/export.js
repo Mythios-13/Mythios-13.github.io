@@ -15,7 +15,7 @@ export const EXPORT_MARGIN_WORLD = 40;
 export const MAX_EXPORT_SIDE = 8192;
 
 /** Fallback box for an empty scene, so 'Save as PNG' on a blank board is never 0x0. */
-export const EMPTY_EXPORT_BOX = { x: 0, y: 0, w: 1280, h: 800 };
+const EMPTY_EXPORT_BOX = { x: 0, y: 0, w: 1280, h: 800 };
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const DEFAULT_FILENAME = 'sketchboard';

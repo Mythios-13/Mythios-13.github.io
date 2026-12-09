@@ -59,7 +59,7 @@ export class Viewport {
   toJSON() { return { x: this.x, y: this.y, scale: this.scale }; }
 }
 
-export function clampScale(s) {
+function clampScale(s) {
   if (!Number.isFinite(s)) return MIN_SCALE;
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 }

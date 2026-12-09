@@ -1,7 +1,7 @@
 // geometry.js — PURE module: bboxes, hit-testing, polygon math, path smoothing.
 // No DOM access. All coordinates are WORLD-space numbers.
 
-export const EPS = 1e-9;
+const EPS = 1e-9;
 
 export function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -31,7 +31,7 @@ export function rectIntersects(a, b) {
   return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
 }
 
-export function rectContainsPoint(r, p) {
+function rectContainsPoint(r, p) {
   return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 
@@ -128,7 +128,7 @@ export function bboxOfElement(el) {
  * @param {{minSize?:number, aspectRatio?:number|null}} [opts]
  * @returns {{x:number,y:number,w:number,h:number}}
  */
-export const RESIZE_CORNERS = ['nw', 'ne', 'sw', 'se'];
+const RESIZE_CORNERS = ['nw', 'ne', 'sw', 'se'];
 
 export function resizeRect(rect, corner, point, opts = {}) {
   if (!RESIZE_CORNERS.includes(corner)) throw new Error(`resizeRect: unknown corner "${corner}"`);
@@ -188,21 +188,6 @@ export function cornerPoints(r) {
   };
 }
 
-/** Opposite corner name — the anchor for a given dragged handle. */
-export function oppositeCorner(corner) {
-  return { nw: 'se', ne: 'sw', sw: 'ne', se: 'nw' }[corner];
-}
-
-/** Regular n-gon inscribed in the bbox ellipse (used for triangle/diamond). */
-export function regularPolygonPoints(cx, cy, rx, ry, sides, startAngle = -Math.PI / 2) {
-  const pts = [];
-  for (let i = 0; i < sides; i++) {
-    const a = startAngle + (i * 2 * Math.PI) / sides;
-    pts.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
-  }
-  return pts;
-}
-
 /** 5-point (or n-point) star vertices alternating outer/inner radii. */
 export function starPoints(cx, cy, rx, ry, points = 5, innerRatio = 0.45) {
   const pts = [];
@@ -215,7 +200,7 @@ export function starPoints(cx, cy, rx, ry, points = 5, innerRatio = 0.45) {
 }
 
 /** Triangle vertices for a bbox (apex top-center). */
-export function trianglePoints(r) {
+function trianglePoints(r) {
   return [
     { x: r.x + r.w / 2, y: r.y },
     { x: r.x + r.w, y: r.y + r.h },
@@ -224,7 +209,7 @@ export function trianglePoints(r) {
 }
 
 /** Diamond vertices for a bbox. */
-export function diamondPoints(r) {
+function diamondPoints(r) {
   return [
     { x: r.x + r.w / 2, y: r.y },
     { x: r.x + r.w, y: r.y + r.h / 2 },

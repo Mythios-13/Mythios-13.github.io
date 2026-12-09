@@ -8,9 +8,12 @@ import { ELEMENT_TYPES } from './store.js';
 /** Versioned key: bumping the schema cannot poison saves from an older build. */
 export const STORAGE_KEY = 'sketchboard.doc.v1';
 
-/** MAJOR-4: the ONE schema version this build understands + writes. */
-export const APP_ID = 'sketchboard';
-export const DOC_VERSION = 1;
+/** MAJOR-4: the ONE schema version this build understands + writes.
+ *  F3 (session 6): v2 adds layers[] + per-element layerId. v1 payloads AUTO-MIGRATE at open
+ *  (F3-PIN-1, client decision S4) — see migrateDocString; the read-only lock remains for
+ *  anything migration cannot represent losslessly. */
+const APP_ID = 'sketchboard';
+const DOC_VERSION = 2;
 
 /**
  * MAJOR-4 — classify what is under our storage key WITHOUT ever throwing.
@@ -62,13 +65,106 @@ export function inspectDocString(raw) {
   if (!Number.isInteger(data.version) || data.version <= 0) {
     return { status: 'bad-version', reason: String(data.version) };
   }
-  if (data.version < DOC_VERSION) return { status: 'older-version', reason: `v${data.version} < v${DOC_VERSION}` };
+  // F3 ordering rule: ELEMENTS are validated BEFORE the age classification, so a v1 payload with
+  // a corrupt element reports 'bad-element' (the real defect) instead of hiding behind
+  // 'older-version' — and migration can never launder a damaged doc into 'ok'.
   for (const el of data.elements) {
     if (!el || typeof el !== 'object' || !ELEMENT_TYPES.includes(el.type)) {
       return { status: 'bad-element', reason: el && el.type != null ? String(el.type) : String(el) };
     }
   }
+  if (data.version < DOC_VERSION) return { status: 'older-version', reason: `v${data.version} < v${DOC_VERSION}` };
+  // v2 shape rules (only reached for the CURRENT version):
+  if (!Array.isArray(data.layers) || data.layers.length === 0
+      || !data.layers.every((l) => l && typeof l.id === 'string' && l.id && typeof l.name === 'string')) {
+    return { status: 'malformed', reason: 'bad layers[]' };
+  }
+  const layerIds = new Set(data.layers.map((l) => l.id));
+  for (const el of data.elements) {
+    if (!el.layerId || !layerIds.has(el.layerId)) {
+      return { status: 'bad-element', reason: `element ${el.id || '?'} references unknown layer` };
+    }
+  }
   return { status: 'ok' };
+}
+
+/**
+ * F3-PIN-1 — MIGRATION BRAIN (client decision S4: older-version docs auto-migrate at open).
+ * Lossless by construction for v1: add the default layer, stamp every element with it.
+ * The migrated doc is then RE-VALIDATED as v2 through the SAME single brain; anything that
+ * fails stays refused (the MAJOR-4 safety net). NEVER throws — same contract as inspectDocString.
+ * Returns { status:'ok', doc } or a non-ok verdict object { status, reason? }.
+ */
+export function migrateDocString(raw) {
+  if (typeof raw !== 'string' || !raw) return { status: 'malformed', reason: 'empty' };
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) { return { status: 'malformed', reason: 'not valid JSON' }; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { status: 'malformed', reason: 'not an object' };
+  if ('app' in data && data.app !== APP_ID) return { status: 'foreign', reason: String(data.app) };
+  if (typeof data.version === 'number' && Number.isInteger(data.version) && data.version > DOC_VERSION) {
+    return { status: 'newer-version', reason: `v${data.version} > v${DOC_VERSION}` };
+  }
+  if (!Number.isInteger(data.version) || data.version <= 0) return { status: 'bad-version', reason: String(data.version) };
+  // Structural guard mirroring inspectDocString: migrateDocString is a PUBLIC export, so a direct
+  // caller may hand it payloads that never passed classification first. Never bless garbage:
+  // without this, elements:'nope' would silently migrate to an EMPTY doc (data loss).
+  if (!Array.isArray(data.elements)) return { status: 'malformed', reason: 'missing elements[]' };
+  // Never throws at the call site (same contract as inspectDocString): a null/non-object element
+  // would crash the stamping map below, so it is refused HERE instead.
+  if (!data.elements.every((el) => el && typeof el === 'object')) return { status: 'bad-element', reason: 'non-object element' };
+  if (data.version === DOC_VERSION) {
+    const verdict = inspectDocString(raw);                    // already current: just re-validate
+    return verdict.status === 'ok' ? { status: 'ok', doc: data } : verdict;
+  }
+  // v1 -> v2: one default layer; every element stamped into it. Elements keep everything else.
+  const migrated = {
+    app: APP_ID,
+    version: DOC_VERSION,
+    layers: [{ id: 'L1', name: 'Layer 1' }],
+    elements: (Array.isArray(data.elements) ? data.elements : []).map((el) => ({ ...el, layerId: el.layerId || 'L1' })),
+  };
+  const verdict = inspectDocString(JSON.stringify(migrated)); // SAFETY NET: re-validate the output
+  if (verdict.status !== 'ok') return verdict;                // un-migratable -> refused -> board locks
+  return { status: 'ok', doc: migrated };
+}
+
+// ---------- S9 user preferences (session 6) ----------
+// Client-locked: burger-menu checkmark toggles for grid snap + smart guides, BOTH DEFAULT OFF.
+// Preferences are PER-USER, not per-sketch: they live under their OWN storage key and NEVER enter
+// the document envelope (schema stays v2; zero migration impact). Same never-throw contract as
+// every other storage touchpoint here (autosave family rule).
+export const PREFS_KEY = 'sketchboard.prefs.v1';
+const DEFAULT_PREFS = { grid: false, guides: false };
+
+/** Read + coerce S9 preferences. Garbage/missing/partial -> documented defaults, never throws. */
+export function loadPrefs(storage) {
+  let raw = null;
+  try { raw = storage && typeof storage.getItem === 'function' ? storage.getItem(PREFS_KEY) : null; }
+  catch (e) { return { ...DEFAULT_PREFS }; }        // Safari private mode throws on read
+  if (typeof raw !== 'string' || !raw) return { ...DEFAULT_PREFS };
+  try {
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return { ...DEFAULT_PREFS };
+    return { grid: p.grid === true, guides: p.guides === true };
+  } catch (e) { return { ...DEFAULT_PREFS }; }
+}
+
+/** Persist S9 preferences. Failures are swallowed (quota/private mode must never break drawing). */
+export function savePrefs(storage, prefs) {
+  try {
+    if (!storage || typeof storage.setItem !== 'function') return false;
+    storage.setItem(PREFS_KEY, JSON.stringify({ grid: !!prefs.grid, guides: !!prefs.guides }));
+    return true;
+  } catch (e) { return false; }
+}
+
+/** Guarded storage read + migrate (boot door). Mirrors inspectSavedDoc's never-throw contract. */
+export function migrateSavedDoc(storage, key = STORAGE_KEY) {
+  let raw = null;
+  try { raw = storage && typeof storage.getItem === 'function' ? storage.getItem(key) : null; }
+  catch (e) { return { status: 'none' }; }                    // Safari private mode throws on read
+  if (typeof raw !== 'string' || !raw) return { status: 'none' };
+  return migrateDocString(raw);
 }
 
 /** Statuses whose payload must NOT be clobbered by this build's autosave. */
