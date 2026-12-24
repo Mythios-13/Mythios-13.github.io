@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Hors saison</title>
+<meta name="description" content="Jeu d'exploration 3D à la première personne dans des espaces liminaux, filmé comme une cassette VHS de 1994.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
+<style>
+@font-face{font-family:VT323;src:url(VT323.woff2) format("woff2")}
+:root{color-scheme:dark;--ink:#eceee6;--dim:#a9aca2;--rec:#d6281e;--ground:#050504}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:22px/1.25 VT323,"DejaVu Sans Mono",ui-monospace,monospace;overflow:hidden}
+canvas{position:fixed;inset:0;margin:auto;display:block;touch-action:none;outline:0}
+#saisie{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none}
+#menu{position:fixed;inset:0;overflow-y:auto;display:grid;align-content:safe center;justify-items:start;gap:12px;padding:20px clamp(20px,7vw,110px);background:linear-gradient(90deg,rgba(5,5,4,.86),rgba(5,5,4,.55) 46%,rgba(5,5,4,0) 80%)}
+body:not([data-state=menu]):not([data-state=load]) #menu{display:none}
+#fin{position:fixed;inset:0;display:none;align-content:center;justify-items:center;text-align:center;gap:22px;padding:24px;background:rgba(5,5,4,.8)}[data-state=end] #fin{display:grid}
+h1{margin:0;font-size:clamp(48px,6vw,72px);line-height:.9;font-weight:400;text-shadow:3px 3px 0 #000}
+p{margin:0;max-width:34em;text-wrap:pretty;text-shadow:1px 1px 0 #000}.dim{color:var(--dim)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:4px 14px;text-align:left}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.go{display:flex;flex-wrap:wrap;gap:12px}.go button{border:2px solid var(--ink);font-size:28px;padding:4px 22px}.go button:hover,#play{background:var(--ink);color:#0a0a09}
+[data-state=load] .go,[data-state=load] .opts,[data-state=load] #tapes{display:none}
+.opts{width:min(100%,430px);display:grid;gap:2px}
+#tapes{color:var(--dim)}
+.opts button,.opts label{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:36px;padding:0 10px;margin-left:-10px}.opts button:hover{background:rgba(236,238,230,.14)}
+.opts b{font-weight:400}.opts [aria-checked=false] b{color:var(--dim)}
+.q{display:grid;align-items:start;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 6px}.q button{margin:0;text-align:center;padding:0 6px;border:1px solid rgba(236,238,230,.4);justify-content:center}.q [aria-checked=true]{background:var(--ink);color:#0a0a09}
+input[type=range]{accent-color:var(--ink);width:150px;height:28px}
+#bar{width:min(100%,430px);height:12px;border:2px solid var(--ink)}#fill{height:100%;width:0;background:var(--ink)}body:not([data-state=load]) #bar{display:none}#status:empty{display:none}
+@media(max-height:760px){#menu{gap:10px;padding-block:14px}h1{font-size:50px}.opts button,.opts label{min-height:32px}}
+@media(min-width:900px){.opts{width:min(100%,780px);grid-template-columns:1fr 1fr;column-gap:40px}}
+@media(max-width:700px){#menu{background:rgba(5,5,4,.72)}}
+</style></head>
+<body data-state="load">
+<canvas id="c" tabindex="0" aria-label="Vue du caméscope"></canvas>
+<input id="saisie" aria-hidden="true" tabindex="-1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<main id="menu">
+<h1>Hors saison</h1>
+<p>Une cassette retrouvée, datée du 23 décembre 1994. Quatre lieux vides, une sortie dans chacun. Mets un casque.</p>
+<div id="bar"><div id="fill"></div></div><p id="status" role="status">Rembobinage…</p>
+<div class="go"><button id="play">Lecture</button><button id="again">Recommencer</button></div>
+<p id="tapes"></p>
+<div class="opts">
+<div class="q" role="group" aria-label="Aller à un lieu"><button data-go="hotel">Hôtel</button><button data-go="pool">Piscine</button><button data-go="office">Bureaux</button><button data-go="mall">Centre commercial</button></div>
+<div class="q" role="radiogroup" aria-label="Qualité graphique"><button role="radio" data-q="m5">Apple M5</button><button role="radio" data-q="rtx">PC, RTX 4 Go</button></div>
+<button role="switch" data-opt="ca">Aberration chromatique<b></b></button>
+<button role="switch" data-opt="crt">Filtre TV cathodique<b></b></button>
+<button role="switch" data-opt="gl">Glitchs de bande<b></b></button>
+<button role="switch" data-opt="osd">Texte du caméscope<b></b></button>
+<button role="switch" data-opt="ratio">Image 4/3<b></b></button>
+<button role="switch" data-opt="bob">Tenue à la main<b></b></button>
+<label>Volume<input id="vol" type="range" min="0" max="1" step=".05"></label>
+<label>Sensibilité<input id="sens" type="range" min=".3" max="2.5" step=".1"></label>
+</div>
+<p class="dim">WASD (ZQSD en AZERTY) ou flèches : marcher. Maj : courir, deux fois pour verrouiller ou relâcher. E ou clic : ouvrir, prendre, pousser, allumer, toucher, éclabousser. C ou clic droit : zoom. 1, 2, 3 : filtres. Échap : menu.</p>
+</main>
+<section id="fin"><h1 id="endT"></h1><p id="endP"></p><div class="go"><button id="more">Y retourner</button></div></section>
+<script src="dist/jeu.js"></script>
+</body></html>

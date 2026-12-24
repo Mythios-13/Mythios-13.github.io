@@ -52,6 +52,13 @@
       "content": "A small index of AI-generated experiments — each one a self-contained HTML page built iteratively with an AI assistant.\n\nThis site is the record. The content lives in a single `content.json` file with embedded page templates and markdown; this page renders it as a lab notebook. Enjoy."
     },
     {
+      "id": "claude",
+      "title": "Claude",
+      "content": "All experiments with Claude AI tooling — no backend, no build step, just HTML files you can open in a browser.\n\n### Apps\n\n[Liminal Spaces](https://Mythios-13.github.io/Claude/LiminalSpaces/index.html)",
+      "icon": "cpu",
+      "template": "default"
+    },
+    {
       "id": "2",
       "template": "default",
       "title": "Local AI Experiments",

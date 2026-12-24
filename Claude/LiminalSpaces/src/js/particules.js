@@ -1,0 +1,16 @@
+// Petites particules : etincelles et gouttes. Calculees ici, dessinees en traits etires le long de leur vitesse.
+export class Particules {
+  constructor(eng) { const gl=(this.eng=eng).gl; this.p=eng.prog(VS,FS); this.vao=gl.createVertexArray(); gl.bindVertexArray(this.vao); this.vb=gl.createBuffer(); this.max=2600; this.d=new Float32Array(this.max*12); gl.bindBuffer(gl.ARRAY_BUFFER,this.vb); gl.bufferData(gl.ARRAY_BUFFER,this.d.byteLength,gl.DYNAMIC_DRAW); [[4,0],[4,16],[4,32]].forEach(([n,o],i)=>{ gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,n,gl.FLOAT,false,48,o); gl.vertexAttribDivisor(i,1); }); gl.bindVertexArray(null); }
+  // o : p position, v vitesse, d duree, s rayon, c couleur [r,v,b,opacite], g pesanteur, l etirement en secondes, sol [hauteur, rebond] (rebond 0 : la goutte disparait)
+  add(inst,o) { const L=inst.parts||(inst.parts=[]); if (L.length<this.max) L.push({ g:9.8, l:.02, t:0, ...o }); }
+  update(insts,dt) { for (const x of insts) { const L=x.parts; if (!L?.length) continue; let k=0; for (const q of L) { q.t+=dt; if (q.t>q.d) continue; q.v[1]-=q.g*dt; for (let i=0;i<3;i++) q.p[i]+=q.v[i]*dt; if (q.sol && q.p[1]<q.sol[0] && q.v[1]<0) { if (!q.sol[1]) continue; q.p[1]=q.sol[0]; q.v[1]*=-q.sol[1]; q.v[0]*=.6; q.v[2]*=.6; } L[k++]=q; } L.length=k; } }
+  draw(cam,inst,M,clip,lvl,rect) { const L=inst.parts, gl=this.eng.gl, u=this.p.u, D=this.d; let n=0; for (const q of L) { const f=1-q.t/q.d, a=q.c[3]*Math.min(1,f*3); D.set([...q.p,q.s,...q.v,q.l,q.c[0]*f,q.c[1]*(q.froid?f*f:f),q.c[2]*(q.froid?f*f*f:f),a],n++*12); }
+    gl.scissor(rect[0],rect[1],Math.max(0,rect[2]-rect[0]),Math.max(0,rect[3]-rect[1])); gl.stencilFunc(gl.EQUAL,lvl,255); gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.useProgram(this.p.p); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER,this.vb); gl.bufferSubData(gl.ARRAY_BUFFER,0,D,0,n*12);
+    gl.uniformMatrix4fv(u.uVP,false,cam.vp); gl.uniformMatrix4fv(u.uM,false,new Float32Array([M.c,0,-M.s,0, 0,1,0,0, M.s,0,M.c,0, M.x,M.y,M.z,1])); gl.uniform3fv(u.uEye,cam.eye); gl.uniform4fv(u.uClip,clip||[0,0,0,1]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n); gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND); }
+}
+const VS=`#version 300 es
+precision highp float; layout(location=0) in vec4 aP; layout(location=1) in vec4 aV; layout(location=2) in vec4 aC; uniform mat4 uVP, uM; uniform vec3 uEye; uniform vec4 uClip; out vec2 vQ; out vec4 vC; out float vK;
+void main(){ vec2 q = vec2(gl_VertexID&1, gl_VertexID>>1)*2.-1.; vec3 w = (uM*vec4(aP.xyz,1.)).xyz, v = mat3(uM)*aV.xyz*aV.w; vec3 e = uEye-w; float d = length(e); vec3 a = v; float l = length(a); vec3 dir = l>1e-4 ? a/l : vec3(0.,1.,0.); vec3 s = normalize(cross(dir,e)+vec3(1e-6)); vec3 up = normalize(cross(e,s)); float r = max(aP.w, d*.0011);
+  vec3 p = w + s*q.x*r + up*q.y*(r+l*.5); vQ = q; vC = aC*min(1.,aP.w/r+.35); vK = dot(vec4(p,1.),uClip); gl_Position = uVP*vec4(p,1.); }`;
+const FS=`#version 300 es
+precision highp float; in vec2 vQ; in vec4 vC; in float vK; out vec4 o; void main(){ if (vK<0.) discard; float r = dot(vQ,vQ); if (r>1.) discard; float k = (1.-r); k *= k; o = vec4(vC.rgb*k, vC.a*k); }`;
