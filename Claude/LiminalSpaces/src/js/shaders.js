@@ -5,10 +5,16 @@ precision highp float; precision highp sampler2DArray;
 export const sceneVS = H + `
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aT; layout(location=3) in vec2 aUV;
 layout(location=4) in vec2 aLM; layout(location=5) in vec4 aC; layout(location=6) in vec4 aL; layout(location=7) in vec2 aI;
-uniform mat4 uM, uVP, uObj; uniform float uObjOn; uniform vec3 uObjE; uniform vec4 uClip; uniform int uNum; uniform float uWY; uniform vec3 uEye;
+uniform mat4 uM, uVP, uObj; uniform float uObjOn; uniform vec3 uObjE; uniform vec4 uMarche, uClip; uniform int uNum; uniform float uWY; uniform vec3 uEye;
 out vec3 vP, vW, vN, vT, vO; out vec2 vUV, vLM; out vec4 vC, vL; out float vClip; flat out ivec2 vI;
+vec2 tourne(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x*c-v.y*s, v.x*s+v.y*c); }
 void main(){
-  vec3 P = aP, Nn = aN, Tt = aT; vO = aP; if (uObjOn > .5) { P = (uObj*vec4(aP,1.)).xyz; Nn = mat3(uObj)*aN; Tt = mat3(uObj)*aT; } // objet mobile : pose dans le lieu
+  vec3 P = aP, Nn = aN, Tt = aT; vO = aP;
+  if (uMarche.y > 0.) { // cameraman : genoux, puis hanches ; x phase, y amplitude
+    float sd = clamp(P.x/.035,-1.,1.), h = smoothstep(.98,.80,P.y), kn = -(.07+.95*max(0.,cos(uMarche.x)*sd))*smoothstep(.57,.41,P.y), th = uMarche.y*sin(uMarche.x)*sd*h;
+    P.yz = tourne(P.yz-vec2(.48,0.),kn)+vec2(.48,0.); P.yz = tourne(P.yz-vec2(.90,0.),th)+vec2(.90,0.); Nn.yz = tourne(Nn.yz,kn+th); Tt.yz = tourne(Tt.yz,kn+th); }
+  if (uMarche.z > 0.) { float r = fract(sin(floor(aP.y*13.)*91.7+uMarche.w*47.3)*4375.5); P.x += step(.6,r)*(r-.8)*1.5*uMarche.z; } // tranches decalees
+  if (uObjOn > .5) { P = (uObj*vec4(P,1.)).xyz; Nn = mat3(uObj)*Nn; Tt = mat3(uObj)*Tt; } // objet mobile : pose dans le lieu
   vec4 w = uM * vec4(P,1.); if (w.y < uWY && uEye.y > uWY) w.y = uWY + (w.y-uWY)*.75; vP = P; vW = w.xyz; vN = mat3(uM)*Nn; vT = mat3(uM)*Tt; vUV = aUV; vLM = aLM;
   vC = vec4(aC.rgb*aC.rgb*2., aC.a); vL = uObjOn > .5 && uObjOn < 1.5 ? vec4(uObjE, aL.a < 0. ? 1. : aL.a) : aL; vI = ivec2(int(aI.x+.5), int(aI.y+.5)); vClip = dot(w, uClip);
   if (vI.y >= 16) { // plaques de porte : le chiffre depend du lieu
@@ -18,7 +24,7 @@ void main(){
 }`;
 export const sceneFS = H + `
 in vec3 vP, vW, vN, vT, vO; in vec2 vUV, vLM; in vec4 vC, vL; in float vClip; flat in ivec2 vI;
-uniform float uObjOn, uTv, uMir, uNuit, uGTv, uObjK; uniform vec4 uTrace; uniform vec4 uTvP;
+uniform float uObjOn, uTv, uMir, uNuit, uGTv, uObjK; uniform vec4 uTrace, uEch; uniform vec2 uTapis; uniform vec4 uTvP;
 uniform sampler2DArray uAlb, uNrm; uniform sampler2D uLM, uLD, uNoise; uniform samplerCube uProbe;
 uniform vec3 uEye, uLo, uHi, uPC, uHaze; uniform mat4 uMi; uniform float uHazeD, uRange, uGain, uTime, uSpec; uniform vec4 uPG[4], uPH[4]; uniform vec2 uPR[4]; uniform float uProfN, uWY, uRefl, uClipY, uPool, uLiveOn; uniform vec2 uScr; uniform sampler2D uReflT, uProf, uLive; uniform int uMode;
 const float K = .5235988; // 2pi/12 : la houle se raccorde tous les 12 m, comme les colonnades
@@ -31,6 +37,7 @@ float caus(vec2 p, float t){ float c = 0.; vec2 q = p*1.25; for(int i=0;i<3;i++)
 
 layout(location=0) out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float neige(vec3 p){ highp uvec3 v = uvec3(ivec3(p)+4096)*1664525u+1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v>>16u; v.x += v.y*v.z; return float(v.x>>8u)/16777216.; }
 vec3 N3(vec3 v){ return v/max(length(v),1e-3); }
 void main(){
   if (vClip < 0. || vW.y < uClipY) discard;
@@ -42,10 +49,20 @@ void main(){
   if (uMode == 1) { o = vec4(alb, 1.); return; } // taches multiplicatives
   vec3 nr = texture(uNrm, uvw).rgb; vec2 nt = (nr.xy*2.-1.); float rough = nr.z; bool obj = uObjOn > .5 && uObjOn < 1.5;
   if (vI.y == 4) { nt = vec2(0.); rough = .10; } // dalle eteinte : verre sombre
+  if (vI.y == 9) { nt = vec2(0.); rough = .42; } // papier, email imprime
+  if (vI.y == 8) { // quai : le grain suit la taille qu'aurait le joueur a cet endroit, donc il defile toujours a la meme vitesse sous ses pieds
+    float sl = 1.; if (uEch.x > 0. && vP.x < uEch.x) sl = clamp(min(pow(clamp((uEch.x-vP.x)/uEch.y,0.,1.),1.5), pow(clamp((uEch.z-abs(vP.z))/uEch.w,0.,1.),1.5)), .003, 1.);
+    vec2 q = vP.xz+vP.y+uTapis, dx = dFdx(vP.xz+vP.y), dy = dFdy(vP.xz+vP.y); float L = log2(1./sl), k0 = floor(L), m = smoothstep(.15,.85,L-k0); vec3 a3 = vec3(0.), n4 = vec3(0.); float mo = 0.;
+    const mat2 R1 = mat2(.819,.574,-.574,.819), R2 = mat2(.292,.956,-.956,.292), R3 = mat2(-.616,.788,-.788,-.616); // chaque couche est tournee : aucune repetition visible
+    for (int i=0;i<2;i++) { float f = exp2(k0+float(i)), w = i == 0 ? 1.-m : m; if (w < .001) continue; mat2 O = mod(k0+float(i),2.) < .5 ? mat2(1.) : R2; vec2 a = O*q*f, ax = O*dx*f, ay = O*dy*f; float g = .47; a3 += textureGrad(uAlb, vec3(a*g,float(vI.x)), ax*g, ay*g).rgb*w; n4 += textureGrad(uNrm, vec3(a*g,float(vI.x)), ax*g, ay*g).rgb*w;
+      vec2 c0 = textureGrad(uNoise,R1*a*.31,R1*ax*.31,R1*ay*.31).rg, c1 = textureGrad(uNoise,R3*a*1.10+.37,R3*ax*1.10,R3*ay*1.10).rg, c2 = textureGrad(uNoise,R2*a*2.3+.11,R2*ax*2.3,R2*ay*2.3).rg;
+      mo += w*((c0.r-.5)*.55+(c1.g-.5)*.38-.42*smoothstep(.64,.80,c1.r*.6+c2.g*.4)+.40*smoothstep(.66,.80,c2.r*.65+c1.g*.35)-.35*smoothstep(.030,.0,abs(c0.g-.5+(c1.r-.5)*.12))); } // taches, gravillons sombres et clairs, fissures
+    alb = a3*max(.25,1.+mo*mix(1.,.62,smoothstep(.25,1.,sl))); nt = n4.xy*2.-1.; rough = max(n4.z,.62); alb *= mix(1.,.74,smoothstep(.62,.80,texture(uNoise,vP.xz*.9).r)*smoothstep(.05,.5,sl)); }
+  if (vI.y == 6) { nt *= .22; rough = mix(rough, .56, .75); } // plastique moule
   if (vI.y == 3) { // fibre de verre peinte : lisse, joints d'assemblage, eraflures et poussiere
-    nt = vec2(0.); alb = vec3(.60,.585,.555); float sc = texture(uNoise, vO.xy*vec2(1.7,.55)+vO.z).r, dirt = texture(uNoise, vO.xy*.9+vO.zx*.7+.3).g, fine = texture(uNoise, vO.zy*3.1+vO.x*2.).r;
+    nt = vec2(0.); alb = vec3(.74,.74,.73); float sc = texture(uNoise, vO.xy*vec2(1.7,.55)+vO.z).r, dirt = texture(uNoise, vO.xy*.9+vO.zx*.7+.3).g, fine = texture(uNoise, vO.zy*3.1+vO.x*2.).r;
     float j = min(abs(vO.y-1.045)+step(.19,abs(vO.x)), abs(vO.y-.775)+step(vO.x,.0)+step(.19,vO.x)); j = min(j, abs(vO.y-1.512)); j = min(j, min(abs(vUV.y-.07), abs(vUV.y-.985))*.52); float w = max(fwidth(vO.y),.0006), seam2 = 1.-smoothstep(.0012, .0012+w*1.5, j);
-    alb *= mix(1., .34, seam2); alb = mix(alb, alb*vec3(.72,.64,.53), smoothstep(.50,.86,dirt)*.75); alb = mix(alb, vec3(.27,.25,.23), smoothstep(.80,.88,sc)*smoothstep(.45,.62,fine)*.6); rough = .50+.25*smoothstep(.35,.75,dirt)+.3*seam2; }
+    alb *= mix(1., .34, seam2); alb = mix(alb, alb*vec3(.72,.64,.53), smoothstep(.50,.86,dirt)*.75); alb = mix(alb, vec3(.27,.25,.23), smoothstep(.80,.88,sc)*smoothstep(.45,.62,fine)*.6); rough = .60+.20*smoothstep(.35,.75,dirt)+.2*seam2; }
   float gain = uGain; vec3 Nl = mat3(uMi)*N;
   if (uMir > .5 && Nl.z > .5) { vec3 r = texture(uLive, gl_FragCoord.xy/uScr).rgb; float bu = texture(uNoise, vP.xy*2.3).r, pt = texture(uNoise, vP.xy*9.).g; float bord = smoothstep(.0,.035,min(min(vP.x+3.13,-2.58-vP.x),min(vP.y-1.2,1.9-vP.y))); r *= vec3(.86,.90,.87)*mix(.45,1.,bord)*(1.-.25*smoothstep(.72,.9,pt)); o = vec4(r + vec3(.005,.005,.005)*gain*smoothstep(.45,.8,bu), 1.); return; } // miroir : image rendue de l'autre cote, tain pique
   if (uMode == 2) { // vitrage
@@ -58,18 +75,19 @@ void main(){
     if (vI.y == 1 && uLiveOn > .5) { vec3 v = texture(uLive, vUV).rgb; float y = dot(v,vec3(.3,.6,.1)); v = mix(vec3(y),v,.35)*vec3(.9,1.,1.15); e = v/(v+.35)*2.0*(.88+.12*sin(vUV.y*900.)) + .03*h21(floor(vUV*vec2(210.,150.))+floor(uTime*25.)); }
     else if (vI.y == 5) { vec3 v = texture(uLive, vUV).rgb; vec2 c = vUV*2.-1.; e = v*v*1.35*(.86+.14*sin(vUV.y*720.))*(1.-.22*dot(c,c)) + vec3(.0015,.005,.003); } // ecran d'ordinateur
     else if (vI.y == 1) { // neige de televiseur
-      vec2 q = floor(vUV*vec2(210.,150.))+floor(vP.xy*5.)*37.; float t = floor(uTime*25.); float n = h21(q+t*vec2(17.3,9.1)); float n2 = h21(vec2(q.y,t)*1.7);
+      vec2 g = vUV*vec2(250.,190.), fw = fwidth(g); g /= exp2(ceil(log2(max(vec2(1.),fw*.8)))); float t = mod(floor(uTime*25.),997.), s = floor(sqrt(vC.r*.5)*255.+.5)*61.+floor(sqrt(vC.g*.5)*255.+.5)*7.; vec2 q = floor(g); float fx = fract(g.x); // grain jamais plus fin que le pixel, etire dans le sens du balayage ; la teinte de l'ecran sert de graine
+      float n = mix(neige(vec3(q,t+s)), neige(vec3(q.x+1.,q.y,t+s)), fx*fx*(3.-2.*fx)); n = clamp((n-.5)*1.25+.5,0.,1.); float n2 = neige(vec3(q.y,71.,t+s)); n *= 1.-.45*smoothstep(.7,.2,fw.y)*smoothstep(.22,.5,abs(fract(g.y)-.5));
       float band = smoothstep(.0,.25,fract(vUV.y*.8+uTime*.13)); vec2 c = vUV*2.-1.; e = vec3(n*n*1.25+.05)*(.75+.35*band)*(.85+.3*n2)*(1.-.35*dot(c,c)*.5);
     }
     col = e*vC.rgb*vL.rgb*(vI.y == 1 || vI.y == 5 ? uGTv : gain*(vI.x == 15 && uTvP.w > 0. ? 1. : 1.-.93*uNuit)); // eteint : seul le jour entre les rideaux reste
-    if (vI.y == 1 && uTv < .999) { // extinction : l'image s'ecrase en une ligne, puis en un point
+    if (vI.y == 1) { // tube : coins arrondis, reflet du verre ; a l'extinction, l'image s'ecrase en une ligne, puis en un point
       vec2 c = abs(vUV*2.-1.); float hy = mix(.012, 1., smoothstep(.45,1.,uTv)), wx = smoothstep(.0,.45,uTv); float m = smoothstep(hy+.02,hy,c.y)*smoothstep(wx+.02,wx,c.x)*step(.001,uTv);
-      vec3 Rl = mat3(uMi)*reflect(-V,N); float f = .05+.95*pow(1.-abs(dot(N,V)),5.); col = col*m*(1.+(1.-hy)*3.) + (vec3(.006,.007,.007) + textureLod(uProbe, Rl, 1.5).rgb*f*.8)*gain*(1.-m); }
+      vec3 Rl = mat3(uMi)*reflect(-V,N); float f = .05+.95*pow(1.-abs(dot(N,V)),5.); vec2 k = max(c-vec2(.84,.79),0.)/vec2(.16,.21); float r = length(k), fr = max(fwidth(r),.02), coin = 1.-smoothstep(.97-fr,.97+fr,r); col = col*m*coin*(1.+(1.-hy)*3.) + (mix(vec3(.002),vec3(.0065,.0078,.0070),coin)*(1.-m) + textureLod(uProbe, Rl, 1.).rgb*f*.9)*gain; }
   } else {
     alb *= vC.rgb;
     vec3 E; float ao, ratio; vec3 n3 = normalize(vec3(nt, sqrt(max(.05,1.-dot(nt,nt)))));
     if (vL.a < 0.) { vec3 l = texture(uLM, vLM).rgb; E = l*l*uRange; vec3 d = texture(uLD, vLM).rgb; vec2 s = (d.xy-.5)*3.; ao = d.z; ratio = clamp(n3.z + dot(s, n3.xy), .15, 2.4); }
-    else { E = vL.rgb; ao = vL.a; ratio = n3.z*.85+.15 + dot(n3.xy, vec2(0.,.25)); }
+    else { E = vL.rgb; ao = vL.a; ratio = n3.z*.85+.15 + dot(n3.xy, vec2(0.,.25)); if (vI.y == 7) ratio = .62 + .38*n3.z + dot(n3.xy, vec2(.16,.95)); } // carreaux biseautes : la facette du haut prend la lumiere
     if (obj && uObjK < .999) { vec3 l = texture(uLM, vLM).rgb; E = mix(l*l*uRange, E*1.6, uObjK); } // objet detache : quitte peu a peu sa lumiere precalculee
     if (uTrace.w > 0. && !obj) { float tr = smoothstep(uTrace.x-.55,uTrace.x+.45,vP.z)*smoothstep(uTrace.y+.55,uTrace.y-.45,vP.z)*smoothstep(uTrace.z+.35,uTrace.z-.35,vP.y)*smoothstep(1.2,1.85,vP.x)*uTrace.w; float m0 = dot(E,vec3(.33)); E += tr*max(0.,.105-m0)*vec3(1.35,.98,.62); ao = mix(ao,1.,tr); } // ombre precalculee d'un objet qui n'est plus la
     if (uTv < .999 && !obj) { vec3 q = vP-uTvP.xyz; E *= 1.-(1.-uTv)*uTvP.w*exp(-dot(q,q)*1.6); } // la lueur precalculee de la tele s'eteint avec elle
@@ -85,6 +103,7 @@ void main(){
     float big = vL.a < 0. ? 1. : .4; alb *= mix(vec3(1.), mix(vec3(.60,.53,.43),vec3(1.12),smoothstep(.12,.72,g)), big*(vI.x==15?.28:an.y>.5?.72:.62));
     float corner = 1.-smoothstep(.25,.85,ao); alb *= mix(vec3(1.), vec3(.66,.58,.46), corner*.55*(.5+g));
     vec3 n = normalize(T*n3.x + B*n3.y + N*n3.z);
+    { vec3 dx = dFdx(n), dy = dFdy(n); rough = min(1., sqrt(rough*rough + min(.30, .55*(dot(dx,dx)+dot(dy,dy))))); }
     float metal = vI.x==12 ? .85 : 0.; vec3 F0 = mix(vec3(.04), clamp(vC.rgb*.8,0.,1.), metal); rough = clamp(rough + (g-.5)*.12, .05, 1.);
     float nv = max(dot(n,V), .001); vec3 F = F0 + (max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
     // reflet : sonde cubique corrigee par la boite de la piece
@@ -110,7 +129,7 @@ void main(){ vec3 c = vec3(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c +
 export const lumFS = H + `in vec2 u; uniform sampler2D uT; out vec4 o; void main(){ vec3 c = texture(uT,u).rgb; vec2 p = u*2.-1.; float w = 1.-.6*dot(p,p)*.5; float l = dot(c,vec3(.3,.59,.11)); o = vec4(log(clamp(l,.002,8.))*w, w, 0.,1.); }`;
 export const adaptFS = H + `uniform sampler2D uT, uP; uniform float uDt; out vec4 o; void main(){ vec2 s = textureLod(uT, vec2(.5), 12.).rg; float l = exp(s.x/max(s.y,.01)); float p = texelFetch(uP, ivec2(0),0).r; o = vec4(uDt>=1. ? l : mix(p,l,1.-exp(-uDt*(l>p?2.6:1.1)))); }`;
 // optique et capteur du camescope
-export const camFS = H + `in vec2 u; uniform sampler2D uT, uBl, uA, uOsd, uWetT, uNz, uBs, uBt; uniform vec3 uWet; uniform float uWetOn; uniform float uCA, uTime, uAsp, uOn, uExp, uFlash; uniform vec3 uWB; uniform vec2 uRes; out vec4 o;
+export const camFS = H + `in vec2 u; uniform sampler2D uT, uBl, uA, uOsd, uWetT, uNz, uBs, uBt; uniform vec3 uWet; uniform vec2 uGc, uGr; uniform float uGk, uWetOn; uniform float uCA, uTime, uAsp, uOn, uExp, uFlash; uniform vec3 uWB; uniform vec2 uRes; out vec4 o;
 float h(vec2 p){ p = fract(p*vec2(443.897,441.423)); p += dot(p,p.yx+19.19); return fract((p.x+p.y)*p.x); }
 vec2 lens(vec2 p, float k){ vec2 q = p*2.-1.; q.x *= uAsp; float r = dot(q,q); q *= (1.+k*r)/(1.+k*(uAsp*uAsp+1.)); q.x /= uAsp; return q*.5+.5; }
 vec3 smp(vec2 p){ return texture(uT,p).rgb; }
@@ -121,7 +140,8 @@ void main(){
     vec2 e = vec2(1.6/800.,1.6/600.); float h0 = drop(u); wg = vec2(drop(u+vec2(e.x,0.))-drop(u-vec2(e.x,0.)), drop(u+vec2(0.,e.y))-drop(u-vec2(0.,e.y))); float gl = length(wg); wg *= min(1.,.42/(gl+1e-4)); wo = wg*vec2(.30/uAsp,.30); wm = smoothstep(.02,.30,h0);
     wf = uWet.x*smoothstep(uWet.y+.22,uWet.y-.12,u.y+(texture(uNz,vec2(u.x*.9,.37)).r-.5)*.30); if (wf>.002) { vec2 a = vec2(u.x*.55, u.y*.16+uTime*.42), b = vec2(u.x*1.5+.3, u.y*.42+uTime*.85); vec2 k = vec2(.012,.02); float n0 = texture(uNz,a).r+texture(uNz,b).g*.6; vec2 fg = vec2(texture(uNz,a+vec2(k.x,0.)).r+texture(uNz,b+vec2(k.x,0.)).g*.6-n0, (texture(uNz,a+vec2(0.,k.y)).r+texture(uNz,b+vec2(0.,k.y)).g*.6-n0)*.6); wo += fg*wf*.34; wg += fg*wf*.5; }
   }
-  vec2 u0 = u;
+  vec2 u0 = u; float gm = 0., gt = floor(uTime*17.), gl0 = 0.; // l'image se dechire autour du cameraman : blocs decales, couleurs separees, neige
+  if (uGk > 0.) { vec2 d = (lens(u0,K)-uGc)/uGr; gl0 = floor(d.y*9.+h(vec2(gt,3.))*4.); float a = h(vec2(gl0,gt)), b = h(vec2(gl0+7.,gt)); gm = smoothstep(1.12,.80,abs(d.y))*smoothstep(1.,.72,abs(d.x)/(.75+1.15*b))*uGk; wo.x += (a-.5)*step(.38,b)*uGr.x*1.9*gm; }
   #define u (u0+wo)
 
   if (uCA > .5) { // aberration chromatique laterale : chaque couleur a sa propre focale
@@ -129,6 +149,7 @@ void main(){
     for (int i=0;i<7;i++){ float t = float(i)/6.; vec3 k = vec3(smoothstep(.55,0.,t), 1.-abs(t*2.-1.), smoothstep(.45,1.,t)) + 1e-3; a += smp(lens(u + s*(1.-2.*t)*1.0, K))*k; w += k; }
     c = a/w;
   } else c = smp(lens(u,K));
+  if (gm > .01) { vec2 s = vec2(uGr.x*.20*gm,0.); c.r = smp(lens(u+s,K)).r; c.b = smp(lens(u-s,K)).b; }
   #undef u
   if (uWetOn > .5) { vec2 lu = lens(u0+wo,K); vec3 b1 = texture(uBs,lu).rgb, b2 = texture(uBt,lu).rgb; c = mix(c, b1, clamp(wm*.70+wf*.75,0.,.92)); c = mix(c, b2, clamp(wf*wf*.45,0.,.6)); c *= 1.-.42*wm*smoothstep(.10,.42,length(wg))*(.55+.45*clamp(wg.y*-4.,-1.,1.)); c += b2*wm*.30*smoothstep(.05,.36,wg.y); c = mix(c, b2*1.25+.05*max(b2.g,.2), clamp(uWet.z*(.55+.6*texture(uNz,vec2(u0.x*.8,u0.y*.3+uTime*.9)).r),0.,.92)); }
   vec3 bl = texture(uBl, lens(u0,K)).rgb; float l = texelFetch(uA, ivec2(0),0).r; float ex = clamp(.185/(l+.012), .35, 5.)*uExp; 
@@ -140,6 +161,7 @@ void main(){
   c = c*1.12-.010; c = max(c,0.); c = mix(c, .62+.46*(1.-exp(-(c-.62)/.62)), step(.62,c)); 
   c = pow(clamp(c,0.,1.), vec3(.47)); float y = dot(c,vec3(.3,.59,.11)); c = mix(vec3(y), c, .90);
   float gr = h(u*uRes+fract(uTime)*91.7)-.5; float lowl = smoothstep(.02,.25,l); c += gr*mix(.085,.028,lowl)*(1.1-y);
+  if (gm > .01) { float li = floor(u.y*240.), on = step(1.-.34*gm,h(vec2(li*.7,gt))); c = mix(c, vec3(.18+.62*h(vec2(floor(u.x*230.),li+gt))), on*min(1.,gm*1.2)*.75); c = mix(c, vec3(dot(c,vec3(.3,.59,.11))), gm*.5); }
   vec4 os = texture(uOsd, vec2(u.x,1.-u.y)); c = mix(c, os.rgb, os.a*uOn);
   o = vec4(c,1.);
 }`;

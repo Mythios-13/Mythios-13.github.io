@@ -10,7 +10,7 @@ export class Sound {
     loop(noise,filt('highpass',3200,.3,g(.006,this.mic)));
     // reverberations
     this.env={}; const ir=(len,dec,lpf,pre=0)=>buf(len,d=>{ let y=0; const a=Math.exp(-6.283*lpf/sr); for(let i=0;i<d.length;i++){ const t=i/sr; if(t<pre) continue; const k=Math.exp(-(t-pre)*6.9/dec); y=y*a+(Math.random()*2-1)*(1-a); d[i]=y*k*(t<pre+.02?1.6:1); } },2);
-    const E={ hotel:[.9,.5,1900,.35], pool:[6.5,5.2,3800,1.25], office:[.8,.42,2600,.4], mall:[4.2,3.1,2900,.95], out:[.3,.1,900,.05], home:[.5,.25,1600,.25] };
+    const E={ hotel:[.9,.5,1900,.35], pool:[6.5,5.2,3800,1.25], office:[.8,.42,2600,.4], mall:[4.2,3.1,2900,.95], out:[.3,.1,900,.05], home:[.5,.25,1600,.25], metro:[4.0,3.0,3100,.95], couloir:[1.5,1.0,1500,.7] };
     for (const k in E) { const [len,dec,f,wet]=E[k]; const cv=C.createConvolver(); cv.buffer=ir(len,dec,f,k==='pool'||k==='mall'?.03:.004); cv.connect(g(wet,this.mic)); const snd=g(0,cv), amb=g(0,this.mic); this.env[k]={ send:snd, amb }; }
     const hum=(f,h,to,v)=>h.forEach((a,i)=>{ const o=C.createOscillator(); o.frequency.value=f*(i+1); o.connect(g(a*v,to)); o.start(); });
     { const a=this.env.hotel.amb; loop(noise,filt('lowpass',160,.5,g(.55,a)),.5); hum(50,[.6,.5,.12,.2],a,.012); }
@@ -20,6 +20,8 @@ export class Sound {
       // boutique aux teles : une autre musique, plus pop, sortie de quarante petits haut-parleurs
       const pg=this.popGain=g(0,this.mic), pf=filt('highpass',190,.5,pg); const ps=loop(this.pop(sr),pf,.985); lfo(.21,.004,ps.playbackRate); pg.connect(g(.22,this.env.mall.send)); }
     { const a=this.env.out.amb; const w=g(.10,a), f=filt('bandpass',420,.7,w); loop(noise,f,.6); lfo(.13,.05,w.gain); lfo(.09,190,f.frequency); }
+    { const a=this.env.metro.amb; loop(noise,filt('lowpass',120,.5,g(.55,a)),.45); hum(100,[.4,.7,.2,.4,.15,.2],a,.0055); const w=g(.045,a), f=filt('bandpass',300,.7,w); loop(noise,f,.6); lfo(.07,.03,w.gain); lfo(.05,110,f.frequency); }
+    { const a=this.env.couloir.amb; loop(noise,filt('lowpass',190,.6,g(.40,a)),.5); hum(50,[.7,.6,.3,.35,.1],a,.011); const w=g(.012,a), f=filt('bandpass',3400,.8,w); loop(noise,f,1); lfo(.11,.009,w.gain); }
     { const a=this.env.home.amb; loop(noise,filt('lowpass',150,.5,g(.3,a)),.5); hum(50,[.5,.5,.1,.2],a,.01); }
     // neige de televiseur, positionnee par le jeu
     // cascade : souffle large, grondement et crepitement, renvoyes par le carrelage
@@ -47,6 +49,8 @@ export class Sound {
   under() { if (!this.on) return; const t=this.ctx.currentTime, f=this.lpf.frequency; f.cancelScheduledValues(t); f.setValueAtTime(7200,t); f.exponentialRampToValueAtTime(420,t+.05); f.setValueAtTime(420,t+.45); f.exponentialRampToValueAtTime(1500,t+1.7); f.exponentialRampToValueAtTime(7200,t+4.2); const b=this.bus(0,1,.4); this.hit({ type:'lowpass',f:900,q:.5,v:1.5,d:1.0,a:.03,bus:b }); this.hit({ f:520,f2:1500,q:.7,v:.9,d:.7,a:.05,bus:b }); for (let i=0;i<7;i++) this.tone({ f:240+Math.random()*420,f2:700+Math.random()*700,v:.10,d:.09,at:.2+Math.random()*1.3,bus:b }); for (let i=0;i<9;i++) this.hit({ f:1800+Math.random()*1800,q:5,v:.10,d:.03,at:1.2+Math.random()*3.4,wet:.6 }); }
   hit(o) { if (!this.on) return; const C=this.ctx, t=C.currentTime+(o.at||0), s=C.createBufferSource(); s.buffer=this.noise; s.playbackRate.value=o.rate||1; const b=o.bus||this.bus(o.pan,1,o.wet??.5), e=this.g(0,b), f=this.filt(o.type||'bandpass',o.f,o.q||1,e); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2,t+o.d); s.connect(f); e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(o.v,t+(o.a||.003)); e.gain.exponentialRampToValueAtTime(1e-4,t+o.d); s.start(t,Math.random()*3); s.stop(t+o.d+.05); }
   tone(o) { if (!this.on) return; const C=this.ctx, t=C.currentTime+(o.at||0), s=C.createOscillator(); s.type=o.type||'sine'; s.frequency.setValueAtTime(o.f,t); if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2,t+o.d); const e=this.g(0,o.bus||this.bus(o.pan,1,o.wet??.5)); s.connect(e); e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(o.v,t+(o.a||.004)); e.gain.exponentialRampToValueAtTime(1e-4,t+o.d); s.start(t); s.stop(t+o.d+.05); }
+  // une rame, tres loin, qui ne vient jamais
+  rame(pan) { this.hit({ type:'lowpass',f:85,f2:150,v:.85,d:13,a:6,pan,wet:1.2 }); this.hit({ f:420,f2:760,q:1.2,v:.07,d:11,a:6.5,at:1,pan,wet:1.4 }); for (let i=0;i<16;i++) this.hit({ type:'lowpass',f:210,v:.09+.09*Math.sin(i/15*Math.PI),d:.12,at:3+i*.48+(i%2)*.13,pan,wet:1.3 }); this.tone({ type:'sine',f:1720,f2:1480,v:.008,d:4,a:1.6,at:6,pan,wet:2.4 }); }
   step(k,run) { const v=(run?1.25:.85)*(.85+Math.random()*.3), pan=(this.foot=-(this.foot||1))*.12; if (k==='water') { this.hit({ f:480,f2:1500,q:.7,v:.34*v,d:.42,a:.05,pan,wet:.8 }); this.hit({ f:1900,f2:700,q:1.2,v:.12*v,d:.5,a:.12,pan,wet:.8 }); return; }
     if (k==='carpet') { this.hit({ type:'lowpass',f:230,q:.6,v:.62*v,d:.13,pan,wet:.25 }); this.hit({ f:900,q:.5,v:.035*v,d:.1,a:.02,at:.05,pan,wet:.2 }); return; }
     this.hit({ type:'lowpass',f:320,q:.8,v:.42*v,d:.09,pan }); this.hit({ f:2100+Math.random()*500,q:1.6,v:.13*v,d:.045,pan,wet:.9 }); this.hit({ f:1500,q:1.2,v:.07*v,d:.05,at:.075,pan,wet:.9 }); }
@@ -74,6 +78,9 @@ export class Sound {
   ring(pan,vol,lpf) { if (!this.on) return; const b=this.filt('lowpass',lpf,.4,this.bus(pan,vol,.7)); for (let i=0;i<34;i++) { const t=i*.043; for (const [f,v] of [[1180,.10],[1490,.09],[2960,.05],[4100,.02]]) this.tone({ f:f*(i%2?1:1.012),v,d:i===33?.9:.09,at:t,bus:b }); } }
   drip(pan) { const f=700+Math.random()*900; this.tone({ f,f2:f*1.9,v:.05+Math.random()*.05,d:.07,pan,wet:2.2 }); }
   sting() { this.tone({ type:'sine',f:46,f2:38,v:.5,d:4,a:1.1,wet:.6 }); this.tone({ type:'triangle',f:92.5,f2:88,v:.05,d:4.5,a:1.6,wet:.9 }); this.tone({ type:'triangle',f:98,f2:87,v:.045,d:4.5,a:1.6,wet:.9 }); }
+  // image qui accroche autour du cameraman, et ses pas
+  accroc(pan,v) { for (let i=0;i<5;i++) this.hit({ f:900+Math.random()*3200,q:2.5,v:.20*v,d:.03+Math.random()*.05,at:i*.055+Math.random()*.03,pan,wet:.15 }); this.hit({ type:'highpass',f:2600,v:.10*v,d:.30,a:.01,pan,wet:.1 }); this.tone({ type:'square',f:52,v:.05*v,d:.28,pan,wet:.1 }); }
+  pasLoin(k,pan,v) { if (k==='carpet') { this.hit({ type:'lowpass',f:230,q:.6,v:.55*v,d:.13,pan,wet:.5 }); return; } this.hit({ type:'lowpass',f:320,q:.8,v:.40*v,d:.09,pan,wet:.8 }); this.hit({ f:2100+Math.random()*500,q:1.6,v:.12*v,d:.045,pan,wet:1.2 }); }
   zap() { this.hit({ type:'highpass',f:1800,v:.32,d:.28,a:.002,wet:.1 }); this.tone({ type:'square',f:52,v:.09,d:.25,wet:.1 }); }
   power() { this.tone({ type:'sawtooth',f:100,f2:58,v:.05,d:.4 }); this.hit({ f:2600,q:2,v:.16,d:.05,at:.46 }); }
   tape() { this.hit({ f:1500,q:2,v:.4,d:.05 }); this.hit({ f:900,q:2,v:.45,d:.07,at:.16 }); this.tone({ type:'sawtooth',f:60,f2:118,v:.03,d:1.4,a:.4,at:.3,wet:.1 }); this.hit({ f:2400,q:.6,v:.06,d:2.2,a:.5,at:.4,wet:.1 }); }

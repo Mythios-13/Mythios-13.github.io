@@ -19,7 +19,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 .go{display:flex;flex-wrap:wrap;gap:12px}.go button{border:2px solid var(--ink);font-size:28px;padding:4px 22px}.go button:hover,#play{background:var(--ink);color:#0a0a09}
 [data-state=load] .go,[data-state=load] .opts,[data-state=load] #tapes{display:none}
 .opts{width:min(100%,430px);display:grid;gap:2px}
-#tapes{color:var(--dim)}
+#sur{max-width:min(92vw,620px);padding:26px 30px;border:2px solid var(--ink);background:#0b0b0a;color:var(--ink);font:inherit}#sur::backdrop{background:rgba(0,0,0,.72)}#sur p+p,#sur .go{margin-top:16px}
+#tapes{color:var(--dim)}[hidden]{display:none!important}
+.q #metro{grid-column:1/-1;color:#f3cf6b;border-color:#c99a2e;background:linear-gradient(100deg,rgba(201,154,46,.10),rgba(243,207,107,.26) 50%,rgba(201,154,46,.10));text-shadow:0 0 10px rgba(243,207,107,.45)}.q #metro:hover{background:#e0b548;color:#1a1405;text-shadow:none}
 .opts button,.opts label{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:36px;padding:0 10px;margin-left:-10px}.opts button:hover{background:rgba(236,238,230,.14)}
 .opts b{font-weight:400}.opts [aria-checked=false] b{color:var(--dim)}
 .q{display:grid;align-items:start;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 6px}.q button{margin:0;text-align:center;padding:0 6px;border:1px solid rgba(236,238,230,.4);justify-content:center}.q [aria-checked=true]{background:var(--ink);color:#0a0a09}
@@ -39,7 +41,7 @@ input[type=range]{accent-color:var(--ink);width:150px;height:28px}
 <div class="go"><button id="play">Lecture</button><button id="again">Recommencer</button></div>
 <p id="tapes"></p>
 <div class="opts">
-<div class="q" role="group" aria-label="Aller à un lieu"><button data-go="hotel">Hôtel</button><button data-go="pool">Piscine</button><button data-go="office">Bureaux</button><button data-go="mall">Centre commercial</button></div>
+<div class="q" role="group" aria-label="Aller à un lieu"><button data-go="hotel">Hôtel</button><button data-go="pool">Piscine</button><button data-go="office">Bureaux</button><button data-go="mall">Centre commercial</button><button data-go="metro" id="metro" hidden>Station Hors Saison</button></div>
 <div class="q" role="radiogroup" aria-label="Qualité graphique"><button role="radio" data-q="m5">Apple M5</button><button role="radio" data-q="rtx">PC, RTX 4 Go</button></div>
 <button role="switch" data-opt="ca">Aberration chromatique<b></b></button>
 <button role="switch" data-opt="crt">Filtre TV cathodique<b></b></button>
@@ -52,6 +54,7 @@ input[type=range]{accent-color:var(--ink);width:150px;height:28px}
 </div>
 <p class="dim">WASD (ZQSD en AZERTY) ou flèches : marcher. Maj : courir, deux fois pour verrouiller ou relâcher. E ou clic : ouvrir, prendre, pousser, allumer, toucher, éclabousser. C ou clic droit : zoom. 1, 2, 3 : filtres. Échap : menu.</p>
 </main>
+<dialog id="sur" aria-labelledby="surT"><p id="surT">Recommencer efface la sauvegarde : les cassettes trouvées, les parties finies et les lieux découverts.</p><p class="dim">Tes réglages sont gardés. C’est définitif.</p><div class="go"><button id="non" autofocus>Annuler</button><button id="oui">Tout effacer</button></div></dialog>
 <section id="fin"><h1 id="endT"></h1><p id="endP"></p><div class="go"><button id="more">Y retourner</button></div></section>
 <script src="dist/jeu.js"></script>
 </body></html>

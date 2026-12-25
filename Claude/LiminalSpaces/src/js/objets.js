@@ -32,33 +32,40 @@ export function ouvrirBox(vb,idx) { const src=new DataView(vb.slice(0)), D=new D
 // ---------- chambres variantes, tirees de la chambre standard hRoomA
 // W, L : mur du lit et mur de la fenetre ; lits : bords [z0,z1] ; chevets : centre en z ou null
 const VARIANTES = {
-  hRoom1:{ W:2.1, L:6, lits:[[3.02,3.98]], chevets:[2.1,4.3], tv:0, chaise:[0,0], teinte:[.72,.86,1.02], tapis:[.1,2.32,1.75,2.98] },
+  hRoom1:{ W:2.1, L:6, lits:[[3.02,3.98]], chevets:[2.1,4.3], tv:0, chaise:[0,0], teinte:[.72,.86,1.02], tapis:[.06,2.36,1.98,3.0] },
   hRoomP:{ W:1.6, L:5, lits:[[2.5,3.45]], chevets:[2.07,3.74], tv:-.62, chaise:[.02,-.93], teinte:[1.02,.80,.72] },
-  hRoomG:{ W:2.9, L:8.5, lits:[[2.62,3.6],[4.28,5.26]], chevets:[2.3,5.6], tv:.9, chaise:[.1,2.3], teinte:[.86,.98,.74], tapis:[1.05,3.66,2.5,4.22] },
+  hRoomG:{ W:2.9, L:8.5, lits:[[2.62,3.6],[4.28,5.26]], chevets:[2.3,5.6], tv:.9, chaise:[.1,2.3], teinte:[.86,.98,.74], tapis:[1.0,3.615,2.78,4.265], tete:.28 },
 };
 export const CHAMBRES = ['hRoomA',...Object.keys(VARIANTES)];
-const LIT=[-.02,-.01,2.39,2.085,1.1,4.02], CHEVET1=[1.56,0,1.84,2.06,.8,2.36], CHEVET2=[1.56,0,4.03,2.06,1.2,4.56], MEUBLE=[-2.07,0,2.84,-1.54,1.25,4.36], CHAISE=[-1.96,0,4.67,-.86,.95,5.76], CADRE=CADRES.hRoomA[0].b, REIL1=[1.5,.465,2.48,1.99,.6,3.17], REIL2=[1.5,.465,3.23,1.99,.6,3.92];
-export function chambres(base, vb, idx) {
+const LIT=[-.03,-.01,2.365,2.085,1.1,4.025], CHEVET1=[1.56,0,1.84,2.06,.8,2.36], CHEVET2=[1.56,0,4.03,2.06,1.2,4.56], MEUBLE=[-2.07,0,2.84,-1.50,1.25,4.36], CHAISE=[-2.02,0,4.58,-.80,.98,5.84], CADRE=CADRES.hRoomA[0].b, REIL1=[1.5,.44,2.47,2.01,.7,3.195], REIL2=[1.5,.44,3.205,2.01,.7,3.94];
+// pose : les objets remodeles de hRoomA, deplaces avec les anciens
+export function chambres(base, vb, idx, pose) {
   const n=vb.byteLength/48, src=new DataView(vb), out=[]; const dans=(b,p)=>p[0]>=b[0]&&p[1]>=b[1]&&p[2]>=b[2]&&p[0]<=b[3]&&p[1]<=b[4]&&p[2]<=b[5]; const pos=v=>[0,4,8].map(k=>src.getFloat32(v*48+k,true));
   for (const [nom,V] of Object.entries(VARIANTES)) {
     const kx=V.W/2.1, kz=(V.L-2)/4, dx=V.W-2.1, mz=z=>z<2?z:2+(z-2)*kz, mx=x=>x<0?x:x*kx; const data=vb.slice(0), D=new DataView(data); const role=new Uint8Array(n), P=[]; // 1 : meuble
     const [a,b]=V.lits[0], kl=(b-a)/1.57, zl=(a+b)/2;
-    for (let v=0;v<n;v++) { const p=pos(v); let q=null;
-      if (dans(CADRE,p)) q=[p[0]+dx,p[1],p[2]-3.2+(V.lits[1]?(zl+(V.lits[1][0]+V.lits[1][1])/2)/2:zl)];
-      else if (dans(REIL2,p)) q=[1,-9,3]; // un seul oreiller
-      else if (dans(REIL1,p)) q=[p[0]+dx,p[1],p[2]-2.825+zl];
-      else if (dans(CHEVET1,p)) q=[p[0]+dx,p[1],p[2]-2.1+V.chevets[0]]; else if (dans(CHEVET2,p)) q=[p[0]+dx,p[1],p[2]-4.3+V.chevets[1]];
-      else if (dans(LIT,p) && (p[1]>.004||p[0]>2.02)) { q=[p[0]+dx,p[1],zl+(p[2]-3.2)*kl]; if (src.getUint8(v*48+44)===13) V.teinte.forEach((t,i)=>D.setUint8(v*48+32+i,min(255,src.getUint8(v*48+32+i)*t))); }
-      else if (dans(MEUBLE,p) && p[0]>-2.069) q=[p[0],p[1],p[2]+V.tv]; else if (dans(CHAISE,p)) q=[p[0]+V.chaise[0],p[1],p[2]+V.chaise[1]];
-      if (q) role[v]=1; else q=p[0]<-2.15?p:[mx(p[0]),p[1],mz(p[2])]; P.push(q); q.forEach((x,i)=>D.setFloat32(v*48+i*4,x,true)); }
+    const tete=V.tete??.05; const meuble=(p,oreillers)=>{ // oreillers : vrai pour les objets remodeles ; le drap d'origine passe dans les memes boites
+      if (dans(CADRE,p)) return [p[0]+dx,p[1],p[2]-3.2+(V.lits[1]?(zl+(V.lits[1][0]+V.lits[1][1])/2)/2:zl)];
+      if (oreillers && dans(REIL2,p)) return [1,-9,3]; // un seul oreiller
+      if (oreillers && dans(REIL1,p)) return [p[0]+dx,p[1],p[2]-2.825+zl];
+      if (dans(CHEVET1,p)) return [p[0]+dx,p[1],p[2]-2.1+V.chevets[0]]; if (dans(CHEVET2,p)) return [p[0]+dx,p[1],p[2]-4.3+V.chevets[1]];
+      if (dans(LIT,p) && p[0]>2.024) return [p[0]+dx,p[1],p[2]<3.2?mz(2.4)-tete:mz(4)+tete,1]; // tete de lit : couvre toute l'ombre du grand lit d'origine
+      if (dans(LIT,p) && p[1]>.004) return [p[0]+dx,p[1],zl+(p[2]-3.2)*kl];
+      if (dans(MEUBLE,p) && p[0]>-2.069) return [p[0],p[1],p[2]+V.tv]; if (dans(CHAISE,p)) return [p[0]+V.chaise[0],p[1],p[2]+V.chaise[1]]; return null; };
+    for (let v=0;v<n;v++) { const p=pos(v); let q=meuble(p); if (q && src.getUint8(v*48+44)===13) V.teinte.forEach((t,i)=>D.setUint8(v*48+32+i,min(255,src.getUint8(v*48+32+i)*t)));
+      if (q) role[v]=q.length>3?2:1; else q=p[0]<-2.15?p:[mx(p[0]),p[1],mz(p[2])]; P.push(q=q.slice(0,3)); q.forEach((x,i)=>D.setFloat32(v*48+i*4,x,true)); }
     // les murs s'allongent : on prolonge les motifs au lieu de les etirer
-    prolonger(src,D,idx,P,v=>role[v]);
+    prolonger(src,D,idx,P,v=>role[v]===1);
     // second lit : copie du premier
-    const sup=[], carte=new Map(), I=[]; if (V.lits[1]) { const dz=V.lits[1][0]-a, [s,c]=base.grp.main; for (let i=s;i<s+c;i+=3) { const t=[idx[i],idx[i+1],idx[i+2]]; if (!t.every(v=>{ const p=pos(v); return role[v]&&dans(LIT,p)&&!dans(REIL2,p); })) continue; for (const v of t) { if (!carte.has(v)) { carte.set(v,n+sup.length); const u=new Uint8Array(data.slice(v*48,v*48+48)), w=new DataView(u.buffer); w.setFloat32(8,w.getFloat32(8,true)+dz,true); sup.push(u); } I.push(carte.get(v)); } } }
+    const sup=[], carte=new Map(), I=[]; if (V.lits[1]) { const dz=V.lits[1][0]-a, [s,c]=base.grp.main; for (let i=s;i<s+c;i+=3) { const t=[idx[i],idx[i+1],idx[i+2]]; if (!t.every(v=>{ const p=pos(v); return role[v]===1&&dans(LIT,p); })) continue; for (const v of t) { if (!carte.has(v)) { carte.set(v,n+sup.length); const u=new Uint8Array(data.slice(v*48,v*48+48)), w=new DataView(u.buffer); w.setFloat32(8,w.getFloat32(8,true)+dz,true); sup.push(u); } I.push(carte.get(v)); } } }
     const all=new Uint8Array(data.byteLength+sup.length*48); all.set(new Uint8Array(data)); sup.forEach((u,i)=>all.set(u,data.byteLength+i*48)); const ib=new Uint32Array(idx.length+I.length); ib.set(idx); ib.set(I,idx.length);
     const boite=(x0,z0,x1,z1,h)=>[[x0,z0,x1,z0,0,h],[x1,z0,x1,z1,0,h],[x1,z1,x0,z1,0,h],[x0,z1,x0,z0,0,h]]; const cols=base.cols.filter((s,i)=>i<17||max(s[0],s[2])<=-2.09&&i>36).map(s=>min(s[0],s[2])<-2.15?s:[mx(s[0]),mz(s[1]),mx(s[2]),mz(s[3]),s[4],s[5]]);
     for (const [u,v] of V.lits) cols.push(...boite(dx-.03,u,dx+2.07,v,.5)); for (const z of V.chevets) cols.push(...boite(1.62+dx,z-.24,2.02+dx,z+.24,.6)); cols.push(...boite(-2.05,2.85+V.tv,-1.55,4.35+V.tv,.72),...boite(-1.8+V.chaise[0],4.8+V.chaise[1],-1+V.chaise[0],5.6+V.chaise[1],.5));
-    const plus=[]; if (V.tapis) { const [x0,z0,x1,z1]=V.tapis, m=new Mesh(), E=[.085,.062,.036]; m.box(p=>[p[0],p[1],-p[2]],[x0,x1,.001,.014],-z0,-z1,{ c:[118,70,58],l:16,k:1.4 }); plus.push({ vb:m.bytes(()=>E), ib:m.ib }); }
+    const plus=[]; if (V.tapis) { const [x0,z0,x1,z1]=V.tapis, m=new Mesh(), E=[.105,.078,.046], q=p=>[p[0],p[1],-p[2]], R={ c:[206,112,84],l:4,k:3.2 }, B={ c:[222,196,140],l:4,k:3.2 }; // descente de lit : laine, lisere clair, franges
+      m.box(q,[x0,x1,.001,.013],-z0,-z1,R); const t=(a,b,c,d)=>m.box(q,[a,c,.0125,.0142],-b,-d,B); t(x0+.05,z0+.05,x1-.05,z0+.075); t(x0+.05,z1-.075,x1-.05,z1-.05); t(x0+.05,z0+.075,x0+.075,z1-.075); t(x1-.075,z0+.075,x1-.05,z1-.075); for (let z=z0+.008;z<z1-.004;z+=.014) for (const [a,b] of [[x0-.035,x0],[x1,x1+.035]]) m.box(q,[a,b,.001,.005],-z,-z-.006,B); plus.push({ vb:m.bytes(()=>E), ib:m.ib }); }
+    if (pose) { const n2=pose.vb.length/48, S0=new DataView(pose.vb.buffer,pose.vb.byteOffset,pose.vb.length), d2=pose.vb.slice(0), S2=new DataView(d2.buffer), dz=V.lits[1]?V.lits[1][0]-a:0, ex=[], ei=[], c2=new Map(), dedans=new Uint8Array(n2); for (let v=0;v<n2;v++) { const p=[0,4,8].map(k=>S0.getFloat32(v*48+k,true)), q=meuble(p,true); if (dans(LIT,p)&&!dans(REIL2,p)) dedans[v]=1; if (pose.vb[v*48+44]===13) V.teinte.forEach((t,i)=>{ d2[v*48+32+i]=min(255,d2[v*48+32+i]*t); }); if (q) q.slice(0,3).forEach((x,i)=>S2.setFloat32(v*48+i*4,x,true)); }
+      if (dz) for (let i=0;i<pose.ib.length;i+=3) { const t=[pose.ib[i],pose.ib[i+1],pose.ib[i+2]]; if (!dedans[t[0]]||!dedans[t[1]]||!dedans[t[2]]) continue; for (const v of t) { if (!c2.has(v)) { c2.set(v,n2+ex.length); const u=d2.slice(v*48,v*48+48), w=new DataView(u.buffer); w.setFloat32(8,w.getFloat32(8,true)+dz,true); ex.push(u); } ei.push(c2.get(v)); } }
+      const vb2=new Uint8Array((n2+ex.length)*48), ib2=new Uint32Array(pose.ib.length+ei.length); vb2.set(d2); ex.forEach((u,i)=>vb2.set(u,(n2+i)*48)); ib2.set(pose.ib); ib2.set(ei,pose.ib.length); plus.push({ vb:vb2, ib:ib2 }); }
     out.push({ nom, vb:all, ib, plus, c:{ ...base, name:nom, cols, hi:[V.W,base.hi[1],V.L], probe:[(V.W-2.1)/2,1.5,V.L/2], grp:{ ...base.grp, ...(I.length?{ plus:[idx.length,I.length] }:{}) }, floors:base.floors.map((f,i)=>i?f:[-2.1,0,V.W,V.L,0,0,1]), spots:{ tv:[-1.8,1,3.6+V.tv] }, cadre:{ dx, dz:V.lits[1]?(zl+(V.lits[1][0]+V.lits[1][1])/2)/2-3.2:zl-3.2 } } });
   }
   return out;

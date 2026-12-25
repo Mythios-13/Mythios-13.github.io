@@ -50,6 +50,9 @@ function pool(I) {
   const c = I.cols = [0,1,2].map(() => inst('pColon')); for (let i=0;i<3;i++) { both(c[i],'s',c[(i+1)%3],'n'); one(c[i],'k',I.pHall,'k'); } one(I.pHall,'k',c[0],'k');
   // le meme bassin, une fois de plus : on y arrive par le mur d'en face apres cinq longueurs (voir rules), et il se repete a son tour vers l'est
   const d = I.cols2 = [0,1,2].map(() => inst('pColon')); for (let i=0;i<3;i++) { both(d[i],'s',d[(i+1)%3],'n'); one(d[i],'e',d[(i+1)%3],'k'); one(d[i],'k',c[i],'e'); } I.longueurs = 0;
+  // lieu cache : apres dix passages d'un bassin infini a l'autre (voir rules), une porte de service apparait a droite du passage
+  I.couloir = inst('uCouloir',{ flick:1 }); I.station = inst('uStation'); both(I.couloir,'s',I.station,'c'); I.passages = 0;
+  I.ouvrirMetro = () => { if (I.couloir.links.porte) return; const p={ open:0, to:0 }; I.couloir.doors.porte = p; for (const x of [...c,...d]) { x.links.metro = [I.couloir,'porte']; x.doors.metro = p; } one(I.couloir,'porte',c[0],'metro'); };
   // rotonde : chaque tour du pilier dans le sens de la montre mene a la suivante
   const r = I.rots = [0,1,2,3].map(i => inst('pRot',{ variants:i<3?['wall']:[], hide:i<3?{ exit:1 }:null })); r.forEach((x,i) => { one(x,'a',I.pHall,'e'); one(x,'cw',r[Math.min(3,i+1)],'ccw'); one(x,'ccw',r[i<1||i===3?i:i-1],'cw'); }); one(I.pHall,'e',r[0],'a');
   I.tapeSpots.pool = [[I.pHall],[shuffle([c[1],c[2],r[1],r[2]])[0]]];
@@ -79,7 +82,7 @@ export function buildWorld(found, parties=0) {
   I.exits = { hotel:[I.end,'exit'], pool:[I.rots[3],'exit'], office:[I.oPhone,'exit'], mall:[I.mServ,'exit'] };
   I.arrive = { hotel:[I.lobby,'back'], pool:[I.pArr,'back'], office:[I.oArr,'back'], mall:[I.mArr,'back'], out:[I.eOut,'back'], home:[I.eHome,'back'] };
   I.setExit = (s,to) => { const [a,p]=I.exits[s], [b,q]=I.arrive[to]; const d={ open:0, to:0 }; both(a,p,b,q); a.doors[p]=d; b.doors[q]=d; };
-  ORDER.forEach((s,i) => I.setExit(s,ORDER[(i+1)%4])); I.start = { hotel:[I.lobby,[-3.1,0,3.3],-Math.PI/2-.55], pool:[I.pArr,[1.1,0,-.2],-Math.PI/2], office:[I.oArr,[-2.6,0,-3],Math.PI+.35], mall:[I.mArr,[0,0,.9],Math.PI] };
+  ORDER.forEach((s,i) => I.setExit(s,ORDER[(i+1)%4])); I.start = { hotel:[I.lobby,[-3.1,0,3.3],-Math.PI/2-.55], pool:[I.pArr,[1.1,0,-.2],-Math.PI/2], office:[I.oArr,[-2.6,0,-3],Math.PI+.35], mall:[I.mArr,[0,0,.9],Math.PI], metro:[I.couloir,[0,0,.8],Math.PI] };
   I.all = [...new Set(Object.values(I).flat().filter(x => x && x.type && x.links))];
   const c = {}; TAPES.forEach(([s],i) => { const k=c[s]=(c[s]??-1)+1; const x=I.tapeSpots[s][k].find(q => q.tape===undefined); if (x) { x.tape=i; if (!found.has(i)) x.variants.push('tape'); } });
   I.odd = [[I.legs.find(l=>l.type==='hStr'),'tray'],[I.short,'chair'],[I.corners[1],'chair'],[I.corners[2],'chair'],[I.pHall,'chairIn'],[I.cols[1],'chair'],[I.mAtr,'mann'],[I.wings[1],'mann'],...I.off.filter(x=>x.type==='oOpen').map(x=>[x,'chair'])];
@@ -94,10 +97,13 @@ export function rules(I, G, frame, dt) {
     if (from===I.corners[3] && p==='e') { I.loops++; I.tee.links.n = [I.corners[3],'e']; I.pending = true; }
     if (from===I.salon && p==='c') { I.tee.links.n = [I.salon,'c']; I.pending = false; }
     if (I.cols.includes(from) && I.cols.includes(to) && !I.passage) { I.longueurs += p==='s' ? 1 : -1; if (Math.abs(I.longueurs)>=5) { I.passage = G.time+.22; I.out = { x:null, tous:I.cols, t:G.time+.6 }; G.event('power'); } }
+    if ((p==='e'||p==='k') && (I.cols.includes(from)||I.cols2.includes(from)) && (I.cols.includes(to)||I.cols2.includes(to)) && ++I.passages===10 && !I.couloir.links.porte) { I.metroT = G.time+.22; I.out = { x:null, tous:[...I.cols,...I.cols2], t:G.time+.6 }; G.event('power'); }
+    if (p==='metro') { I.couloir.links.porte = [from,'metro']; G.event('metro'); }
     if (to===I.roomB) { I.roomB.links.door = [from,p]; I.roomB.swap = [from===I.roomB.home[0] && p===I.roomB.home[1] ? I.roomB.away : I.roomB.home]; }
     if (p==='exit') { for (const s of ORDER) if (I.exits[s][0]===from) { G.done.add(s); G.event('traverse',s); } I.closing = [to,'back']; }
   }
   if (I.passage && G.time>I.passage && !I.cols[0].links.e) I.cols.forEach((x,i) => one(x,'e',I.cols2[i],'k')); // le mur s'ouvre pendant que la lumiere est coupee
+  if (I.metroT && G.time>I.metroT) { I.metroT = 0; I.ouvrirMetro(); } // la porte apparait pendant la coupure de lumiere
   if (I.pending && unseen(I.tee,'n') && far(I.tee,'n',2.2)) { I.tee.links.n = [I.end,'n']; I.pending = false; }
   if (I.roomB.swap && G.inst===I.roomB && unseen(I.roomB,'door') && far(I.roomB,'door',1.8)) { I.roomB.links.door = I.roomB.swap[0]; I.roomB.swap = null; }
   if (I.closing) { const [a,p]=I.closing; if (G.inst!==a || (unseen(a,p) && far(a,p,2.6))) { const d=a.doors[p]; if (d.open>0) { d.open=d.to=0; G.event('slam'); } I.closing=null; } }
@@ -107,6 +113,7 @@ export function rules(I, G, frame, dt) {
   // objets deplaces
   I.tOdd=(I.tOdd??14)-dt; if (I.tOdd<0) { I.tOdd=9+Math.random()*14; const c=I.odd.filter(([x]) => x && hidden(x)); if (c.length) { const [x,v]=pick(c); toggle(x,v,!x.variants.includes(v)); } }
   I.tOut=(I.tOut??40)-dt; if (I.tOut<0) { I.tOut=45+Math.random()*60; I.out={ x:G.inst, t:t+.5 }; G.event('power'); }
+  if (G.bande) return; // la silhouette, c'est le joueur : voir cameraman.js
   // la silhouette : loin, rarement, jamais deux fois au meme endroit
   // apres une premiere fin, elle ne s'efface plus : une fois apercue, elle vient
   if (I.fig && G.fini && I.fig.seen>.7) { const f=I.fig, r=G.suivre(f,dt); if (r) { const x=f.x; I.fig=null; if (r==='perdue') toggle(x,'fig',false); else { G.event('vanish'); G.shake=.8; I.gone={ x, t:t+1.35 }; if (x.ombre) x.ombre.but=0; } } }

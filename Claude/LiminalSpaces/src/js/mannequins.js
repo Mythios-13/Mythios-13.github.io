@@ -23,7 +23,7 @@ function body(P) {
   const a0=arm(P.arms[0]), a1=arm(P.arms[1]);
   return (x,y,z) => { const kl=mix(.010,.046,sstep(.74,.93,y)); let d=torso(x,y,z); d=smin(d,smin(l0(x,y,z),l1(x,y,z),mix(.004,.02,sstep(.7,.9,y))),kl); return smin(d,min(a0(x,y,z),a1(x,y,z)),mix(.002,.040,sstep(1.26,1.38,y))); };
 }
-export function head() {
+export function visage() {
   const skull = blend(.035, ell([0,1.668,-.014],[.0735,.088,.092]), ell([0,1.622,.020],[.056,.080,.060]), ell([0,1.566,.052],[.024,.019,.022]), cap([0,1.50,.002],[0,1.60,-.012],.0455,.050), cap([-.041,1.590,.004],[-.016,1.562,.048],.013,.012), cap([.041,1.590,.004],[.016,1.562,.048],.013,.012));
   const nose = blend(.010, cap([0,1.662,.078],[0,1.628,.0965],.0062,.0085), ell([-.0085,1.622,.086],[.0075,.006,.008]), ell([.0085,1.622,.086],[.0075,.006,.008]));
   const brow = blend(.012, cap([-.044,1.672,.064],[-.013,1.675,.081],.006), cap([.044,1.672,.064],[.013,1.675,.081],.006));
@@ -31,6 +31,17 @@ export function head() {
   const lips = blend(.004, ell([0,1.6025,.0800],[.0190,.0046,.0100]), ell([0,1.5945,.0790],[.0160,.0054,.0098]));
   const ear = [cap([-.0735,1.665,-.012],[-.068,1.628,-.004],.0095,.007), cap([.0735,1.665,-.012],[.068,1.628,-.004],.0095,.007)];
   return (x,y,z) => { let d=skull(x,y,z); if (z>.03) { d=smin(d,brow(x,y,z),.018); d=smin(d,nose(x,y,z),.014); for (const s of sock) { const c=-s(x,y,z), h=max(.012-abs(d-c),0)/.012; d=max(d,c)+h*h*.003; } d=smin(d,min(ball[0](x,y,z),ball[1](x,y,z)),.004); d=smin(d,lips(x,y,z),.007); } return smin(d,min(ear[0](x,y,z),ear[1](x,y,z)),.010); };
+}
+// tete lisse et abstraite : crane en oeuf, arete du front au nez, joues planes, levres closes, pas d'yeux
+function head() {
+  const crane = blend(.055, ell([0,1.678,-.018],[.0755,.0905,.0965]), ell([0,1.650,.022],[.0590,.0920,.0670]), ell([0,1.592,.040],[.0425,.0500,.0490]));
+  const menton = ell([0,1.5545,.0690],[.0190,.0150,.0180]), cou = cap([0,1.485,-.004],[0,1.62,-.026],.0485,.0405);
+  const arete = cap([0,1.7200,.0700],[0,1.6345,.0985],.0120,.0068), bout = ell([0,1.6290,.0985],[.0090,.0068,.0088]), ailes = [-1,1].map(s=>ell([s*.0085,1.6252,.0905],[.0066,.0054,.0088]));
+  const plan = [-1,1].map(s=>ell([s*.0560,1.6500,.1420],[.0480,.0560,.0640])); // creux doux de l'oeil et de la joue, d'un seul tenant
+  const hautL = blend(.006, ...[-1,1].map(s=>ell([s*.0070,1.6014,.0893],[.0138,.0050,.0094]))), basL = ell([0,1.5912,.0888],[.0158,.0066,.0096]);
+  const smax = (a,b,k) => -smin(-a,-b,k), sousL = ell([0,1.5785,.1010],[.0170,.0062,.0105]);
+  const oreille = (x,y,z) => { const s=abs(x)-.0735, c=.28, Y=(y-1.648)+(z+.014)*c, Z=(z+.014)-(y-1.648)*c, bas=sstep(.004,-.028,Y); const pav=ell([.0045+.10*max(0,-Z),0,0],[.0080,.0330,.0205-.0060*bas])(s,Y,Z), conque=ell([.0165,.004,.005],[.0100,.0190,.0110])(s,Y,Z); return smax(pav,-conque,.007); };
+  return (x,y,z) => { let d=smin(crane(x,y,z),cou(x,y,z),.020); if (z>-.01) { d=smin(d,menton(x,y,z),.036); for (const o of plan) d=smax(d,-o(x,y,z),.030); d=smin(d,arete(x,y,z),.026); d=smin(d,bout(x,y,z),.009); d=smin(d,min(ailes[0](x,y,z),ailes[1](x,y,z)),.007); d=smax(d,-sousL(x,y,z),.012); d=smin(d,hautL(x,y,z),.005); d=smin(d,basL(x,y,z),.005); d+=.0014*Math.exp(-(((y-1.5967)/.0012)**2)-((x/.0165)**4))*sstep(.078,.086,z); } return smin(d,oreille(x,y,z),.007); };
 }
 export function hand([, , w, d, n]) {
   d=norm(d); const s=norm(cross(d,n)); n=norm(cross(s,d)); const at=(a,b,c)=>[0,1,2].map(i=>w[i]+d[i]*a+s[i]*b+n[i]*c); const fwd = s[2]<0?-1:1; // pouce vers l'avant
@@ -61,7 +72,7 @@ function model(P) {
   // position le long du bras : 0 a l'epaule, 1 au poignet ; sert a dessiner les joints
   const along=(x,y,z)=>{ let best=-.12, bd=.075; for (const [s,e,w] of P.arms) for (const [a,b,k] of [[s,e,0],[e,w,.5]]) { const X=b[0]-a[0],Y=b[1]-a[1],Z=b[2]-a[2], t=clamp(((x-a[0])*X+(y-a[1])*Y+(z-a[2])*Z)/(X*X+Y*Y+Z*Z),0,1), d=hypot(x-a[0]-X*t,y-a[1]-Y*t,z-a[2]-Z*t); if (d<bd) { bd=d; best=k+t*.5; } } return best; };
   polygonise(B,[-.36,-.005,-.17],[.36,1.52,.27],.0145,out,(x,y,z,a,b,c)=>[ao(x,y,z,a,b,c),along(x,y,z),3]);
-  polygonise(H,[-.095,1.515,-.125],[.095,1.77,.115],.0056,out,(x,y,z,a,b,c)=>[mix(ao(x,y,z,a,b,c),1,z>.03?.55:.2),-1,3]);
+  polygonise(H,[-.098,1.505,-.125],[.098,1.775,.118],.0038,out,(x,y,z,a,b,c)=>[mix(ao(x,y,z,a,b,c),1,z>.03?.55:.2),-1,3]);
   hands.forEach(({ f,c })=>polygonise(f,c.map(v=>v-.118),c.map(v=>v+.118),.0048,out,(x,y,z,a,b,c)=>[ao(x,y,z,a,b,c),1.2,3]));
   lathe(out,0,0,[[BASE,0,1,0],[BASE,.007,1,0],[BASE,.007,.7,.7],[BASE-.004,.011,.7,.7],[BASE-.004,.011,0,1],[.0001,.012,0,1]]); const a=P.legs[0][2]; lathe(out,a[0],a[2]-.062,[[.0065,.01,1,0],[.0065,.34,1,0],[.0001,.345,0,1]],12);
   // format des sommets du moteur, 48 octets

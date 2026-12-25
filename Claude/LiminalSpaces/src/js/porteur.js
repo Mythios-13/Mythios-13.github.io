@@ -1,6 +1,6 @@
 // Celui qui tient la camera, vu dans le miroir : veste, mains, visage et camescope de 1994, sculptes au chargement comme les mannequins.
 // Repere de travail : y vers le haut, face vers +z ; retourne vers -z a la sortie. L'objectif est a EYE = 1,62 m du sol.
-import { smin, cap, ell, blend, hand, head, polygonise } from './mannequins.js';
+import { smin, cap, ell, blend, hand, visage, polygonise } from './mannequins.js';
 import { Mesh } from './teles.js';
 const { hypot, min, max, abs, sin, cos, sqrt, PI } = Math;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, sst=(a,b,v)=>{ v=clamp((v-a)/(b-a),0,1); return v*v*(3-2*v); };
@@ -23,7 +23,7 @@ const DEVANT=.405; // face avant de la coque
 function coque() { const b=boite([CX,CY,.272],[.0475,.0545,DEVANT-.272],.021), bosse=boite([CX,CY+.045,.300],[.034,.022,.092],.016), poignee=boite([CX-.050,CY-.004,.262],[.016,.040,.088],.014); return (x,y,z)=>smin(smin(b(x,y,z),bosse(x,y,z),.012),poignee(x,y,z),.008); }
 const viseur=blend(.006, cap([CX,CY+.030,.105],[CX,CY+.034,.200],.0190,.0165), cap([CX,CY+.030,.098],[CX,CY+.030,.112],.0245,.0205)), micro=boite([CX,CY+.069,.372],[.018,.0115,.040],.0105);
 export function porteur() {
-  const out={ v:[], i:[] }, V=veste(), T=head(), t=(x,y,z)=>T(x,y+.010,z), C=cheveux(), M=MAINS.map(hand), K=coque(); const peau=(x,y,z)=>min(t(x,y,z),M[0].f(x,y,z),M[1].f(x,y,z)); const tout=(x,y,z)=>min(V(x,y,z),peau(x,y,z),K(x,y,z));
+  const out={ v:[], i:[] }, V=veste(), T=visage(), t=(x,y,z)=>T(x,y+.010,z), C=cheveux(), M=MAINS.map(hand), K=coque(); const peau=(x,y,z)=>min(t(x,y,z),M[0].f(x,y,z),M[1].f(x,y,z)); const tout=(x,y,z)=>min(V(x,y,z),peau(x,y,z),K(x,y,z));
   const ao=(x,y,z,a,b,c)=>{ let o=0; for (let i=1;i<=4;i++) { const d=i*.022; o+=max(0,d-tout(x+a*d,y+b*d,z+c*d))/d*(i<3?.40:.24); } return clamp(1-o*.72,.12,1); };
   // etiquette : occlusion, couleur, matiere
   const tag=(f)=>(x,y,z,a,b,c)=>[ao(x,y,z,a,b,c),...f(x,y,z,a,b,c)];
