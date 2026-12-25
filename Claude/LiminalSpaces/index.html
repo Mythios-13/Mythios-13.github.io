@@ -20,6 +20,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 [data-state=load] .go,[data-state=load] .opts,[data-state=load] #tapes{display:none}
 .opts{width:min(100%,430px);display:grid;gap:2px}
 #sur{max-width:min(92vw,620px);padding:26px 30px;border:2px solid var(--ink);background:#0b0b0a;color:var(--ink);font:inherit}#sur::backdrop{background:rgba(0,0,0,.72)}#sur p+p,#sur .go{margin-top:16px}
+#or{position:absolute;right:clamp(24px,5vw,90px);top:clamp(20px,5vh,56px);width:clamp(210px,21vw,300px);display:grid;gap:8px;justify-items:center;text-align:center}#or p{min-height:3.6em;font-size:20px;line-height:1.2;color:#f3cf6b}
+#doree{padding:0;width:100%;transform:rotate(-5deg);transition:transform .25s;filter:drop-shadow(0 0 22px rgba(243,196,84,.42)) drop-shadow(5px 8px 0 rgba(0,0,0,.65))}#doree:hover{transform:rotate(-2deg) scale(1.03)}#doree svg{display:block;width:100%;height:auto}
+#eclat{animation:eclat 6s ease-in-out infinite}@keyframes eclat{0%,55%{transform:translateX(-260px)}85%,100%{transform:translateX(560px)}}@media(prefers-reduced-motion:reduce){#eclat{animation:none;opacity:0}#doree{transition:none}}
 #tapes{color:var(--dim)}[hidden]{display:none!important}
 .q #metro{grid-column:1/-1;color:#f3cf6b;border-color:#c99a2e;background:linear-gradient(100deg,rgba(201,154,46,.10),rgba(243,207,107,.26) 50%,rgba(201,154,46,.10));text-shadow:0 0 10px rgba(243,207,107,.45)}.q #metro:hover{background:#e0b548;color:#1a1405;text-shadow:none}
 .opts button,.opts label{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:36px;padding:0 10px;margin-left:-10px}.opts button:hover{background:rgba(236,238,230,.14)}
@@ -29,6 +32,7 @@ input[type=range]{accent-color:var(--ink);width:150px;height:28px}
 #bar{width:min(100%,430px);height:12px;border:2px solid var(--ink)}#fill{height:100%;width:0;background:var(--ink)}body:not([data-state=load]) #bar{display:none}#status:empty{display:none}
 @media(max-height:760px){#menu{gap:10px;padding-block:14px}h1{font-size:50px}.opts button,.opts label{min-height:32px}}
 @media(min-width:900px){.opts{width:min(100%,780px);grid-template-columns:1fr 1fr;column-gap:40px}}
+@media(max-width:1130px){#or{position:static;width:auto;justify-items:start;text-align:left}#doree{width:170px}#or p{min-height:0;width:min(80vw,30em)}#or p:empty{display:none}}
 @media(max-width:700px){#menu{background:rgba(5,5,4,.72)}}
 </style></head>
 <body data-state="load">
@@ -39,6 +43,17 @@ input[type=range]{accent-color:var(--ink);width:150px;height:28px}
 <p>Une cassette retrouvée, datée du 23 décembre 1994. Quatre lieux vides, une sortie dans chacun. Mets un casque.</p>
 <div id="bar"><div id="fill"></div></div><p id="status" role="status">Rembobinage…</p>
 <div class="go"><button id="play">Lecture</button><button id="again">Recommencer</button></div>
+<div id="or" hidden><button id="doree" aria-label="Neuvième cassette, dorée : la réécouter"><svg viewBox="0 0 374 206" aria-hidden="true">
+<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7a1"/><stop offset=".28" stop-color="#d9a53c"/><stop offset=".52" stop-color="#f6d67c"/><stop offset=".78" stop-color="#b07a22"/><stop offset="1" stop-color="#e8bd57"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e6019"/><stop offset="1" stop-color="#c8953a"/></linearGradient><linearGradient id="g3"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fffbe6" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="k"><path d="M10 2h354l8 8v176l-10 18H12L2 186V10z"/></clipPath></defs>
+<g clip-path="url(#k)"><path d="M0 0h374v206H0z" fill="url(#g1)"/><path d="M0 0h374v5H0z" fill="#fff3c4" opacity=".8"/><path d="M0 199h374v7H0z" fill="#6f4a12" opacity=".7"/>
+<g stroke="#7d5517" stroke-width="2" opacity=".65"><path d="M22 14v26M30 14v26M38 14v26M46 14v26M328 14v26M336 14v26M344 14v26M352 14v26"/></g>
+<rect x="62" y="12" width="250" height="44" rx="2" fill="#f4e6bd"/><path d="M72 44h230" stroke="#b58a3c" stroke-width="1.5"/><text x="76" y="39" font-family="VT323,monospace" font-size="33" fill="#5b3a0c">9</text><text x="104" y="39" font-family="VT323,monospace" font-size="27" fill="#5b3a0c">HORS SAISON</text>
+<rect x="30" y="68" width="314" height="112" rx="8" fill="url(#g2)" stroke="#fbe7a1" stroke-width="2"/>
+<g><circle cx="102" cy="124" r="46" fill="#1b130a"/><circle cx="272" cy="124" r="46" fill="#1b130a"/><circle cx="102" cy="124" r="36" fill="#33230e"/><circle cx="272" cy="124" r="24" fill="#33230e"/><g fill="none" stroke="#5e431a" stroke-width="1.5"><circle cx="102" cy="124" r="31"/><circle cx="102" cy="124" r="27"/><circle cx="272" cy="124" r="20"/></g>
+<circle cx="102" cy="124" r="16" fill="url(#g1)"/><circle cx="272" cy="124" r="16" fill="url(#g1)"/><g stroke="#1b130a" stroke-width="4"><path d="M102 112v24M91.600 118l20.800 12M112.400 118l-20.800 12M272 112v24M261.600 118l20.800 12M282.400 118l-20.800 12"/></g><circle cx="102" cy="124" r="6" fill="#1b130a"/><circle cx="272" cy="124" r="6" fill="#1b130a"/></g>
+<rect x="158" y="96" width="58" height="56" rx="3" fill="#120d07" stroke="#e8bd57" stroke-width="2"/><path d="M166 140l34-36" stroke="#fff" stroke-width="3" opacity=".14"/>
+<g fill="#8e6019"><circle cx="16" cy="190" r="5"/><circle cx="358" cy="190" r="5"/><circle cx="187" cy="190" r="5"/></g>
+<g id="eclat"><path d="M0 0h70L10 206h-70z" fill="url(#g3)"/></g></g></svg></button><p id="mot" role="status"></p></div>
 <p id="tapes"></p>
 <div class="opts">
 <div class="q" role="group" aria-label="Aller à un lieu"><button data-go="hotel">Hôtel</button><button data-go="pool">Piscine</button><button data-go="office">Bureaux</button><button data-go="mall">Centre commercial</button><button data-go="metro" id="metro" hidden>Station Hors Saison</button></div>
@@ -52,7 +67,7 @@ input[type=range]{accent-color:var(--ink);width:150px;height:28px}
 <label>Volume<input id="vol" type="range" min="0" max="1" step=".05"></label>
 <label>Sensibilité<input id="sens" type="range" min=".3" max="2.5" step=".1"></label>
 </div>
-<p class="dim">WASD (ZQSD en AZERTY) ou flèches : marcher. Maj : courir, deux fois pour verrouiller ou relâcher. E ou clic : ouvrir, prendre, pousser, allumer, toucher, éclabousser. C ou clic droit : zoom. 1, 2, 3 : filtres. Échap : menu.</p>
+<p class="dim">WASD (ZQSD en AZERTY) ou flèches : marcher. Maj : courir, deux fois pour verrouiller ou relâcher. E ou clic : ouvrir, prendre, pousser, allumer, toucher, éclabousser. C ou clic droit : zoom.<span id="aideF" hidden> F (ou trois doigts) : couper la lumière.</span> 1, 2, 3 : filtres. Échap : menu.</p>
 </main>
 <dialog id="sur" aria-labelledby="surT"><p id="surT">Recommencer efface la sauvegarde : les cassettes trouvées, les parties finies et les lieux découverts.</p><p class="dim">Tes réglages sont gardés. C’est définitif.</p><div class="go"><button id="non" autofocus>Annuler</button><button id="oui">Tout effacer</button></div></dialog>
 <section id="fin"><h1 id="endT"></h1><p id="endP"></p><div class="go"><button id="more">Y retourner</button><button id="autre" hidden>La reposer</button></div></section>
