@@ -29,7 +29,7 @@ for (const k in data) { if (size && size+data[k].length > 2e6) { packs.push({});
 const files = {}; packs.forEach((p, i) => { files[`dist/donnees-${String(i).padStart(2,'0')}.js`] = `HS_DONNEES(${JSON.stringify(p)});\n`; });
 
 // code : chaque module devient une fonction qui renvoie ses exports
-const MODULES = ['shaders','donnees','mannequins','teles','objets','modeles','metro','porteur','particules','ombre','engine','cameraman','world','audio','lens','ordi','gestes','main'];
+const MODULES = ['shaders','donnees','mannequins','teles','objets','modeles','metro','porteur','particules','ombre','engine','world','cameraman','audio','lens','ordi','gestes','main'];
 let js = `'use strict';\nwindow.HS_PAQUETS = ${packs.length};\n`;
 for (const m of MODULES) {
   const names = []; const code = text(`js/${m}.js`)

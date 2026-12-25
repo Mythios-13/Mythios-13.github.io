@@ -24,7 +24,7 @@ void main(){
 }`;
 export const sceneFS = H + `
 in vec3 vP, vW, vN, vT, vO; in vec2 vUV, vLM; in vec4 vC, vL; in float vClip; flat in ivec2 vI;
-uniform float uObjOn, uTv, uMir, uNuit, uGTv, uObjK; uniform vec4 uTrace, uEch; uniform vec2 uTapis; uniform vec4 uTvP;
+uniform float uLiveK, uObjOn, uTv, uMir, uNuit, uGTv, uObjK; uniform vec4 uTrace, uEch; uniform vec2 uTapis; uniform vec4 uTvP;
 uniform sampler2DArray uAlb, uNrm; uniform sampler2D uLM, uLD, uNoise; uniform samplerCube uProbe;
 uniform vec3 uEye, uLo, uHi, uPC, uHaze; uniform mat4 uMi; uniform float uHazeD, uRange, uGain, uTime, uSpec; uniform vec4 uPG[4], uPH[4]; uniform vec2 uPR[4]; uniform float uProfN, uWY, uRefl, uClipY, uPool, uLiveOn; uniform vec2 uScr; uniform sampler2D uReflT, uProf, uLive; uniform int uMode;
 const float K = .5235988; // 2pi/12 : la houle se raccorde tous les 12 m, comme les colonnades
@@ -50,6 +50,7 @@ void main(){
   vec3 nr = texture(uNrm, uvw).rgb; vec2 nt = (nr.xy*2.-1.); float rough = nr.z; bool obj = uObjOn > .5 && uObjOn < 1.5;
   if (vI.y == 4) { nt = vec2(0.); rough = .10; } // dalle eteinte : verre sombre
   if (vI.y == 9) { nt = vec2(0.); rough = .42; } // papier, email imprime
+  if (vI.y == 10) { nt = vec2(0.); rough = .70; } // peau
   if (vI.y == 8) { // quai : le grain suit la taille qu'aurait le joueur a cet endroit, donc il defile toujours a la meme vitesse sous ses pieds
     float sl = 1.; if (uEch.x > 0. && vP.x < uEch.x) sl = clamp(min(pow(clamp((uEch.x-vP.x)/uEch.y,0.,1.),1.5), pow(clamp((uEch.z-abs(vP.z))/uEch.w,0.,1.),1.5)), .003, 1.);
     vec2 q = vP.xz+vP.y+uTapis, dx = dFdx(vP.xz+vP.y), dy = dFdy(vP.xz+vP.y); float L = log2(1./sl), k0 = floor(L), m = smoothstep(.15,.85,L-k0); vec3 a3 = vec3(0.), n4 = vec3(0.); float mo = 0.;
@@ -72,7 +73,7 @@ void main(){
   vec3 col;
   if (vC.a > .5) {
     vec3 e = alb;
-    if (vI.y == 1 && uLiveOn > .5) { vec3 v = texture(uLive, vUV).rgb; float y = dot(v,vec3(.3,.6,.1)); v = mix(vec3(y),v,.35)*vec3(.9,1.,1.15); e = v/(v+.35)*2.0*(.88+.12*sin(vUV.y*900.)) + .03*h21(floor(vUV*vec2(210.,150.))+floor(uTime*25.)); }
+    if (vI.y == 1 && uLiveOn > .01 && (uLiveOn > .99 || neige(vec3(floor(vUV.y*38.),floor(uTime*14.),5.)) < uLiveOn)) { vec3 v = texture(uLive, vUV).rgb*uLiveK; float y = dot(v,vec3(.3,.6,.1)); v = mix(vec3(y),v,.35)*vec3(.9,1.,1.15); e = v/(v+.35)*2.0*(.88+.12*sin(vUV.y*900.)) + .03*h21(floor(vUV*vec2(210.,150.))+floor(uTime*25.)); }
     else if (vI.y == 5) { vec3 v = texture(uLive, vUV).rgb; vec2 c = vUV*2.-1.; e = v*v*1.35*(.86+.14*sin(vUV.y*720.))*(1.-.22*dot(c,c)) + vec3(.0015,.005,.003); } // ecran d'ordinateur
     else if (vI.y == 1) { // neige de televiseur
       vec2 g = vUV*vec2(250.,190.), fw = fwidth(g); g /= exp2(ceil(log2(max(vec2(1.),fw*.8)))); float t = mod(floor(uTime*25.),997.), s = floor(sqrt(vC.r*.5)*255.+.5)*61.+floor(sqrt(vC.g*.5)*255.+.5)*7.; vec2 q = floor(g); float fx = fract(g.x); // grain jamais plus fin que le pixel, etire dans le sens du balayage ; la teinte de l'ecran sert de graine
@@ -155,7 +156,7 @@ void main(){
   vec3 bl = texture(uBl, lens(u0,K)).rgb; float l = texelFetch(uA, ivec2(0),0).r; float ex = clamp(.185/(l+.012), .35, 5.)*uExp; 
   c = (c*.93 + bl*.030*vec3(1.12,1.,.9))*ex*uWB;
   vec2 q = u*2.-1.; c *= 1.-.26*smoothstep(.35,1.9,dot(q,q));
-  c += uFlash;
+  if (uFlash < 0.) { float mx = max(max(c.r,max(c.g,c.b)),1e-4); c *= max(mx+uFlash,0.)/mx; } else c += uFlash; // negatif : fondu au noir, les lumieres s'eteignent en dernier
   // courbe de capteur CCD : contraste, puis coude dur dans les hautes lumieres
   float m = max(c.r,max(c.g,c.b)); c = mix(c, vec3(m), smoothstep(1.2,5.,m)*.75);
   c = c*1.12-.010; c = max(c,0.); c = mix(c, .62+.46*(1.-exp(-(c-.62)/.62)), step(.62,c)); 
