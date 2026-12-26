@@ -54,7 +54,7 @@
     {
       "id": "claude",
       "title": "Claude",
-      "content": "All experiments with Claude AI tooling — no backend, no build step, just HTML files you can open in a browser.\n\n### Apps\n\n[Liminal Spaces](https://Mythios-13.github.io/Claude/LiminalSpaces/index.html)",
+      "content": "All experiments with Claude AI tooling — no backend, no build step, just HTML files you can open in a browser.\n\n### Games\n\n[SheVamp: Bad Day](https://Mythios-13.github.io/Claude/SheVampBadDay/index.html)\n\n[Liminal Spaces](https://Mythios-13.github.io/Claude/LiminalSpaces/index.html)",
       "icon": "cpu",
       "template": "default"
     },
