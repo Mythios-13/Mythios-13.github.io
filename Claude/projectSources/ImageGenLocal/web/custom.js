@@ -133,16 +133,21 @@ function soundCode(lang, code) {
   const m = /\/\*\s*@sound\b([\s\S]*?)\*\//.exec(code); return m ? '\n'.repeat(code.slice(0, m.index + m[0].indexOf(m[1])).split('\n').length - 1) + m[1] : null;
 }
 
-/* Settings a snippet declares in its comments. Answers { list, controls }, or throws with a line number. */
+/* Settings a snippet declares in its comments. Answers { list, controls, start }, or throws with a line number. */
 const CODE_CONTROLS = { flows: 'flows', frequency: 'freq', traceLength: 'length', strokeWidth: 'width', warp: 'warp', spread: 'spread', evolve: 'evolve', light: 'light', softness: 'soft', opacity: 'ink' };
 const TAKEN = new Set([...Object.keys(CODE_CONTROLS), ...'glow shine grain scanlines scanlineGap blur chroma vignette baseDarkness alpha image pal noise fbm rot hash2 hash3 pcg3 corner slab noiseLoop drifting main uv outColor PI TAU'.split(' ')]);
 /* Words of the shader language itself: refused as names of settings in GLSL only. */
 const GLSL_WORDS = new Set(('active asm attribute bool break buffer bvec2 bvec3 bvec4 case cast centroid class coherent common const continue default discard do double dvec2 dvec3 dvec4 else enum extern external false filter fixed flat float for fvec2 fvec3 fvec4 goto half highp hvec2 hvec3 hvec4 if in inline inout input int interface invariant isampler2D ivec2 ivec3 ivec4 layout long lowp mat2 mat3 mat4 mediump namespace noinline noperspective out output partition patch precision public readonly resource restrict return sample sampler2D sampler3D samplerCube short sizeof smooth static struct subroutine superp switch template this true typedef uint uniform union unsigned using uvec2 uvec3 uvec4 varying vec2 vec3 vec4 void volatile while writeonly '
   + 'abs acos acosh all any asin asinh atan atanh ceil clamp cos cosh cross dFdx dFdy degrees determinant distance dot equal exp exp2 faceforward floatBitsToInt floatBitsToUint floor fract fwidth greaterThan greaterThanEqual intBitsToFloat inverse inversesqrt isinf isnan length lessThan lessThanEqual log log2 matrixCompMult max min mix mod modf normalize not notEqual outerProduct pow radians reflect refract round roundEven sign sin sinh smoothstep sqrt step tan tanh texelFetch texture textureGrad textureLod textureOffset textureProj textureSize transpose trunc uintBitsToFloat').split(' '));
 function codeSettings(code, lang = 'js') {
-  const list = [], keys = new Set(); let controls = null;
+  const list = [], keys = new Set(), start = {}; let controls = null;
   code.split('\n').forEach((text, i) => {
-    const m = /^\s*\/\/ ?@(slider|toggle|color|controls)\b(.*)$/.exec(text); if (!m) return; const no = why => { throw new Error(`Line ${i + 1}: ${why}`); };
+    const m = /^\s*\/\/ ?@(slider|toggle|color|controls|start)\b(.*)$/.exec(text); if (!m) return; const no = why => { throw new Error(`Line ${i + 1}: ${why}`); };
+    if (m[1] === 'start') {
+      const parts = m[2].trim().split(/[\s,=:]+/).filter(Boolean); if (!parts.length || parts.length % 2) no('write // @start light 0 opacity 100, a name then a number each time.');
+      for (let k = 0; k < parts.length; k += 2) { const key = CODE_CONTROLS[parts[k]], v = parseFloat(parts[k + 1]); if (!key) no(`@start knows ${Object.keys(CODE_CONTROLS).join(', ')}; not "${parts[k]}".`); if (!/^-?[\d.]+[%°]?$/.test(parts[k + 1]) || !Number.isFinite(v)) no(`"${parts[k + 1]}" is not a number.`); start[key] = v; }
+      return;
+    }
     if (m[1] === 'controls') { controls = m[2].trim().split(/[\s,]+/).filter(Boolean).map(n => CODE_CONTROLS[n] || no(`@controls knows ${Object.keys(CODE_CONTROLS).join(', ')}; not "${n}".`)); return; }
     const d = /^\s+([A-Za-z]\w*)\s+"([^"]+)"\s*(.*)$/.exec(m[2]); if (!d) no(`write // @${m[1]} name "Label" ${{ slider: 'min max default', toggle: 'on', color: '#rrggbb' }[m[1]]}`);
     const [, key, name, rest] = d, args = rest.trim().split(/\s+/);
@@ -154,7 +159,7 @@ function codeSettings(code, lang = 'js') {
     if (![min, max, def].every(Number.isFinite) || args.length < 3) no('a slider needs three numbers: min max default.'); if (max <= min) no('max must be larger than min.'); if (step !== undefined && !(+step > 0)) no('step must be larger than 0.');
     const auto = 10 ** Math.floor(Math.log10((max - min) / 50)); list.push({ type: 'slider', key, name, def, spec: [name, min, max, step === undefined ? auto : +step, def, unit] });
   });
-  return { list, controls };
+  return { list, controls, start };
 }
 
 const EXAMPLES = [...TUTORIALS,
@@ -228,7 +233,8 @@ const HELP_SOUND = `<p><b>Sound.</b> Add <code>function sound(ctx)</code>; in a 
 const HELP_SETTINGS = `<p>Your own controls, written as comments anywhere in the code:</p>
 <dl><dt>// @slider size "Size" 0 100 40 1 %</dt><dd>min, max, default, then step and unit if you like</dd>
 <dt>// @toggle grid "Grid" on</dt><dd></dd><dt>// @color tint "Tint" #ff8800</dt><dd></dd>
-<dt>// @controls flows frequency evolve</dt><dd>shows only these Form sliders</dd></dl>`;
+<dt>// @controls flows frequency evolve</dt><dd>shows only these Form sliders</dd>
+<dt>// @start light 0 opacity 100</dt><dd>first positions of the Form sliders for this code</dd></dl>`;
 const HELP = {
 js: `<p>Start with <b>Tutorial: planets</b> in the examples. Define <code>draw(ctx)</code>. It runs in a worker and is stopped after 10 s.</p>
 <dl><dt>ctx.w, ctx.h, ctx.unit</dt><dd>size in pixels; pixels per 1/1080 of the short side</dd>

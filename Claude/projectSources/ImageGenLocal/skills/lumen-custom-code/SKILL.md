@@ -35,6 +35,7 @@ Comment lines anywhere in the code create controls in the panel "From your code"
 // @toggle name "Label" on
 // @color name "Label" #ff8800
 // @controls flows frequency evolve
+// @start light 0 opacity 100
 ```
 
 - `step` and `unit` (such as `%` or `°`) are optional. A unit is only a label: 50 % arrives as `50`.
@@ -42,6 +43,8 @@ Comment lines anywhere in the code create controls in the panel "From your code"
 - At most 40 settings. Offer 3 to 8 that change the picture clearly, with defaults that already look good.
 - The person can type values beyond `min` and `max`, and can animate any slider. Clamp what could break or freeze the code, and round counts.
 - `@controls` picks the built-in Form sliders to show. List only those the code really uses. Without this line, all are shown. Its names are `flows frequency traceLength strokeWidth warp spread evolve light softness opacity`. Keep `evolve` if you use it: a hidden slider is not animated.
+
+- `@start` gives the first positions of built-in Form sliders for this code: names and numbers in pairs, with the names of `@controls` and the numbers the sliders show (`warp 150` is 150%). The person can still move them. Use it when the picture needs it; it cannot set the effects, the palette or the loop.
 
 | Declared as | In JavaScript | In GLSL |
 |---|---|---|
@@ -91,7 +94,111 @@ In JavaScript, `ctx.params` also holds the values of those effect sliders, for r
 | Variation | `spread` | `uSpread` | 1 (shown as 100%) |
 | Evolve | `evolve` | `uEvolve` | 0 |
 
-Their meaning is yours to give. Light mix, Softness and Opacity act on JavaScript lines and dots by themselves; the code does not read them.
+Their meaning is yours to give. Light mix (0% covers, 100% adds light; 60% by default), Softness and Opacity act on JavaScript lines and dots by themselves; the code does not read them.
+
+## Colors and palette
+
+The person picks the palette, not the code. It has **2 to 8 colors, in any order**, and can change at any time, even during playback. A snippet cannot set it: name one that suits the picture in your answer.
+
+**Three ways to choose a color**
+
+| Need | JavaScript | GLSL |
+|---|---|---|
+| A color of the mood: skies, trails, crowds of objects | a number from 0 to 1 as the color | `pal(t)` |
+| One exact color of the palette | `ctx.palette[i % ctx.palette.length]` | `pal(...)`, there is no list |
+| An object that must keep its color: a sun, a leaf, blood | declare a `@color` | declare a `@color` |
+
+Avoid fixed colors in the code. White highlights and near-black shadows are fine.
+
+- **Never write `ctx.palette[4]` alone:** a palette may have only two colors, and the code would stop.
+- Spread objects over the whole range (`i / (count - 1)`, or a random number) rather than using one end.
+- For more life, vary the color a little around a value: `0.6 + 0.15 * (ctx.rng() - 0.5)`.
+- `ctx.palette` holds screen colors, 0 to 255. `pal(t)` and a `@color` in GLSL are linear light, 0 to 1. Do not convert them yourself.
+
+**Dark and light.** Most palettes go from dark (0) to light (1), so 0 suits depths and 1 suits highlights. This is not certain: Reef, the default, ends on coral and is lightest near 0.75, Spectrum is lightest in the middle, and the person can reorder any palette. When the picture needs a real contrast, look for it:
+
+```js
+// @slider rays "Rays" 3 60 24 1
+// @controls strokeWidth
+function byLight(ctx) {                       // the palette, darkest first
+  return ctx.palette.slice().sort(function (a, b) {
+    return (a[0] * 0.3 + a[1] * 0.6 + a[2] * 0.1) - (b[0] * 0.3 + b[1] * 0.6 + b[2] * 0.1);
+  });
+}
+function draw(ctx) {
+  var u = ctx.unit, tones = byLight(ctx), dark = tones[0], light = tones[tones.length - 1];
+  var x = ctx.w / 2, y = ctx.h / 2, n = Math.max(1, Math.round(ctx.params.rays));
+  for (var i = 0; i < n; i++) {
+    var a = (i + ctx.time) / n * Math.PI * 2, far = (330 + 60 * Math.sin(a * 3)) * u;
+    ctx.line(x + Math.cos(a) * 150 * u, y + Math.sin(a) * 150 * u, x + Math.cos(a) * far, y + Math.sin(a) * far,
+      3 * u * ctx.params.strokeWidth, 0.5 - 0.5 * Math.cos(a), 0.8);          // round the palette and back: no seam
+  }
+  ctx.dot(x, y, 112 * u, dark, 1, 0);
+  var ring = [];                                                             // drawn around the dark disc,
+  for (var k = 0; k <= 96; k++) ring.push([x + Math.cos(k / 96 * Math.PI * 2) * 122 * u, y + Math.sin(k / 96 * Math.PI * 2) * 122 * u]);
+  ctx.path(ring, 14 * u, light);                                             // not a light disc under it
+}
+```
+
+```glsl
+// @slider bars "Bars" 2 40 14 1
+// @controls evolve warp
+float lightness(vec3 c) { return dot(c, vec3(0.21, 0.72, 0.07)); }
+vec4 image(vec2 uv, vec2 p) {
+  vec3 dark = pal(0.0), light = dark;                 // the real extremes of any palette
+  for (int i = 1; i < 9; i++) {
+    vec3 c = pal(float(i) / 8.0);
+    if (lightness(c) < lightness(dark)) dark = c;
+    if (lightness(c) > lightness(light)) light = c;
+  }
+  float x = uv.x * bars + 0.4 * uWarp * noise(p * 2.0), edge = 1.5 * bars / uSize.x;
+  float bar = smoothstep(0.3 + edge, 0.3 - edge, abs(fract(x) - 0.5));
+  vec3 c = mix(dark * 0.5, pal(0.5 + 0.5 * sin(TAU * (uv.x - uTime))), bar);
+  c = mix(c, light, smoothstep(0.02, 0.0, abs(p.y + 0.15 * sin(TAU * (uv.x + uTime)))));
+  return vec4(c, 1.0);
+}
+```
+
+**In JavaScript, dark does not cover light.** Lines and dots behave partly like light: with Light mix at 60%, its default, their colors add up, and a dark shape drawn over a bright one hardly shows. So:
+
+- Leave a gap instead: draw a ring or an outline, not a bright disc with a dark one on top.
+- Keep bright shapes from piling up in one place, or they turn white. Lower their alpha when there are many.
+- If the idea needs solid, opaque shapes such as paper cut-outs, start with **`// @start light 0 opacity 100`**. Shapes then cover each other in the order they are drawn, as here:
+
+```js
+// @slider sheets "Sheets" 2 14 8 1
+// @slider sway "Sway" 0 100 40 1 %
+// @controls light softness opacity
+// @start light 0 opacity 100 softness 0
+function draw(ctx) {
+  var n = Math.max(2, Math.round(ctx.params.sheets)), TAU = Math.PI * 2, u = ctx.unit;
+  var big = Math.hypot(ctx.w, ctx.h) * 0.52;                                 // the first disc fills the picture
+  for (var i = 0; i < n; i++) {                                              // largest first: later ones cover it
+    var k = i / (n - 1), r = big * (1 - 0.88 * k), a = TAU * (ctx.time + k * 0.6), move = ctx.params.sway * u * k * 1.6;
+    var x = ctx.w / 2 + Math.cos(a) * move, y = ctx.h / 2 + Math.sin(a) * move;
+    ctx.dot(x + 6 * u, y + 14 * u, r + 16 * u, '#000000', 0.35, 0);          // shadow, a little larger and lower
+    ctx.dot(x, y, r, k, 1, 0);
+  }
+}
+```
+
+A shader has no such limit: `image` returns the final color, and `mix(under, over, amount)` covers fully.
+
+**Colors that move.** `t` is not a circle: 1 does not meet 0. To cycle through the palette and close the loop, go there and back with `0.5 + 0.5 * sin(TAU * (ctx.time + phase))`. `fract(t + ctx.time)` cuts sharply. The Hue shift slider can also turn all colors after your code.
+
+**Palettes in the app**, by number of colors, to recommend by name:
+
+| Colors | Names |
+|---|---|
+| 2 | Ink and paper, Signal, Lagoon |
+| 3 | Ember, Moss, Dusk |
+| 4 | Matrix, Ocean deep, Desert rose, Acid rain |
+| 5 | Golden hour, Aurora, Neon |
+| 6 | Reef (default), Outrun, Ultraviolet, Orchard |
+| 7 | Iris, Prism |
+| 8 | Spectrum |
+
+The person can also press Random, or edit each color.
 
 ## Animation
 
@@ -157,7 +264,7 @@ At first, Evolve is animated with Travel: during the loop it advances by a whole
 | `ctx.line(x0, y0, x1, y1, width, color, alpha)` | a segment; one that starts where the last ended, at the same width, joins it |
 | `ctx.path([[x, y, width, alpha, color], ...])` | a ribbon whose width, opacity and color change along the way |
 
-A color is `[r, g, b]`, `'#rrggbb'`, or **a number from 0 to 1 along the palette**, smoothly mixed. Prefer the number: the picture then follows any palette.
+A color is `[r, g, b]`, `'#rrggbb'`, or **a number from 0 to 1 along the palette**, smoothly mixed. Prefer the number: the picture then follows any palette. See [Colors and palette](#colors-and-palette).
 
 **Noise and helpers**
 
@@ -303,7 +410,7 @@ function sound(ctx) {
 
 Blur, glow, chromatic aberration, backdrop, exposure, saturation, hue, contrast, shine, CRT mask, scanlines, vignette, grain, in that order. So:
 
-- Do not draw grain, vignettes, scanlines or a large blur yourself. Suggest slider values instead.
+- Do not draw grain, vignettes, scanlines or a large blur yourself. The code cannot set these sliders: suggest values in your answer.
 - Glow comes from bright areas. Leave dark space around bright shapes.
 - Leave the background empty unless it belongs to the idea: the backdrop follows the palette, and overlays need it clear.
 
@@ -323,6 +430,8 @@ Blur, glow, chromatic aberration, backdrop, exposure, saturation, hue, contrast,
 | `the name "..." is reserved` | see [Reserved names](#reserved-names): rename it in the declaration and everywhere in the code |
 | `'x' : undeclared identifier` | the setting is not declared, or `ctx.` was used in GLSL |
 | Black picture | alpha 0, positions computed for one fixed size, or `NaN` from a division or root |
+| `Cannot read properties of undefined (reading '0')` | often `ctx.palette[i]` beyond the last color: use `i % ctx.palette.length` |
+| Dark shapes do not show, or everything turns white | colors add up in JavaScript: see [Colors and palette](#colors-and-palette) |
 | Jump at the end of the loop | a speed that is not whole, or Evolve used as a position |
 | Everything changes when a slider moves | random numbers drawn in a changing order |
 | Thin or huge at another size | a length without `ctx.unit` |
@@ -335,7 +444,7 @@ Blur, glow, chromatic aberration, backdrop, exposure, saturation, hue, contrast,
 1. Does the picture at time 0 look finished?
 2. Is every movement a whole number of turns, or a noise that loops?
 3. Does it hold at 1080 x 1920 and at 3840 x 2160?
-4. Do colors come from the palette, or from a declared `@color`?
+4. Do colors come from the palette, or from a declared `@color`? Does it still read with two colors, and with a palette in another order?
 5. Is no setting named with a [reserved name](#reserved-names), and does each one change something visible, at its minimum and maximum too?
 6. If there is sound, does each one match something seen, and is it pleasant after ten repeats?
 7. Is the code complete, and in one language (with `@sound` as the only exception)?

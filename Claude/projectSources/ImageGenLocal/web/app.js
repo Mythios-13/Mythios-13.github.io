@@ -56,7 +56,8 @@ const presetColors = name => PRESETS.find(p => p.name === name).colors.slice();
 const RATIOS = [[16, 9], [9, 16], [4, 3], [3, 4], [3, 2], [2, 3], [1, 1], [21, 9], [32, 9], [9, 19.5]];
 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lumen2.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lumen2.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
-const formOf = s => ({ ...defaults(FORM), ...s.form });
+/* A style's first slider positions; custom code can choose its own with @start. */
+const formOf = s => ({ ...defaults(FORM), ...s.form, ...(s.kind === 'custom' ? declared().start : {}) });
 const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
 let state = { ...fresh(), ...store.get('state', {}) };
 state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.title = { ...TITLE, ...state.title };
@@ -64,8 +65,8 @@ let media = null;
 let core, renderer, runner, exportRunner, custom = null;
 
 /* What the applied custom code declares: its settings, and which built-in sliders it wants. */
-let codeInfo = { code: null, list: [], controls: null };
-function declared() { const c = state.custom.code; if (codeInfo.code !== c) { try { codeInfo = { code: c, ...codeSettings(c, state.custom.lang) }; } catch { codeInfo = { code: c, list: [], controls: null }; } } return codeInfo; }
+let codeInfo = { code: null, list: [], controls: null, start: {} };
+function declared() { const c = state.custom.code; if (codeInfo.code !== c) { try { codeInfo = { code: c, ...codeSettings(c, state.custom.lang) }; } catch { codeInfo = { code: c, list: [], controls: null, start: {} }; } } return codeInfo; }
 const myValues = () => Object.fromEntries(declared().list.map(s => [s.key, state.custom.values?.[s.key] ?? s.def]));
 const mySpec = k => state.style === 'custom' && k.startsWith('my:') ? declared().list.find(s => 'my:' + s.key === k)?.spec : undefined, specOf = k => FORM[k] || FX_FLAT[k] || mySpec(k);
 const useOf = s => s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
@@ -486,8 +487,11 @@ function syncLang() { press($('lang'), b => b.dataset.lang === draft.lang); $('h
 function title() { const s = snippets.find(s => s.id === current); $('draftName').textContent = s ? s.name + (s.code !== draft.code || s.lang !== draft.lang ? ' (edited)' : '') : 'Not saved'; $('save').disabled = !!s && s.code === draft.code && s.lang === draft.lang && JSON.stringify(s.values || {}) === JSON.stringify(draftValues()); }
 function apply() {
   try { codeSettings(draft.code, draft.lang); } catch (e) { codeStatus(e.message, true); return; }
+  /* Newly opened code, or a changed @start line, puts those sliders back to where the code wants them. */
+  const starts = c => { try { return codeSettings(c.code, c.lang).start; } catch { return {}; } }, want = starts(draft), fresh = draft.opened || JSON.stringify(want) !== JSON.stringify(starts(state.custom)), forms = state.forms.custom;
+  if (fresh && forms) state.forms.custom = Object.fromEntries(Object.entries(forms).filter(([k]) => !(k in want)));
   const before = state.custom, values = draft.opened || before.name !== (draft.name || 'Custom') ? { ...draft.values } : before.values || {}; state.custom = { name: draft.name || 'Custom', lang: draft.lang, code: draft.code, values }; state.style = 'custom'; soundError = soundInfo = ''; codeStatus('Running…');
-  if (!refreshCustomShader()) { state.custom = before; return; }
+  if (!refreshCustomShader()) { state.custom = before; if (forms) state.forms.custom = forms; return; }
   draft.opened = false; for (const k in state.anim.tracks) if (k.startsWith('my:') && !mySpec(k)) delete state.anim.tracks[k];
   jsKey = ''; syncStyle(); draw(); commit(); if (codeSound()) currentSound().then(() => applied('Applied.'), soundFailed);
 }
