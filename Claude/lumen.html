@@ -94,6 +94,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minma
 .track select { width: 82px; height: 22px; padding: 0 2px; border: 0; border-radius: 5px; background: var(--well); color: inherit; font: inherit; font-size: 12px; }
 .track .num { height: 22px; padding: 0 4px; text-align: right; width: 100%; } .track button { width: 24px; height: 22px; padding: 0; font-size: 12px; }
 .track input[type=range]::-webkit-slider-runnable-track { background: #45443f; } .track input[type=range]::-moz-range-track { background: #45443f; }
+:is(#tapeGroup, #titleGroup) .row > input:not([type=color]), :is(#tapeGroup, #titleGroup) select { flex: 1; width: 0; min-width: 0; } #tapeGroup .chips { margin-top: 10px; }
+:is(#tapeGroup, #titleGroup) select { height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--well); color: inherit; font: inherit; } #tColor { width: 56px; padding: 3px; }
 #glyphRow input { flex: 1; width: 0; }
 #notice { position: absolute; left: 50%; bottom: 96px; translate: -50% 8px; max-width: 80%; padding: 8px 14px; border-radius: 8px; background: var(--text); color: #171716; opacity: 0; pointer-events: none; transition: opacity .15s, translate .15s; }
 #notice.on { opacity: 1; translate: -50% 0; }
@@ -229,6 +231,23 @@ h3 { font-size: 12px; font-weight: 600; color: var(--dim); padding: 8px 6px 4px;
       <h2>Motion</h2>
       <div class="chips" id="motions"></div>
       <p id="motionNote"></p>
+    </section>
+    <section id="tapeGroup" hidden>
+      <h2>Viewfinder</h2>
+      <div class="row"><label class="label" for="tFootage">Footage</label><select id="tFootage"></select></div>
+      <div class="row"><label class="label" for="tStatus">Status</label><input id="tStatus" maxlength="40" placeholder="REC, PLAY, PAUSE…" spellcheck="false"></div>
+      <div class="row"><label class="label" for="tCaption">Caption</label><input id="tCaption" maxlength="80" placeholder="Your text" spellcheck="false"></div>
+      <div class="row"><label class="label" for="tDate">Date</label><input id="tDate" type="date"></div>
+      <div class="row"><label class="label" for="tDateStyle">Date format</label><select id="tDateStyle"></select></div>
+      <div class="row"><label class="label" for="tTime">Time</label><input id="tTime" type="time" step="1"><button id="tNow" title="Use the current date and time">Now</button></div>
+      <div class="row"><label class="label" for="tColor">Text color</label><input id="tColor" type="color"></div>
+      <div class="chips" id="tShow" role="group" aria-label="Show"></div>
+    </section>
+    <section id="titleGroup" hidden>
+      <h2>Title</h2>
+      <div class="row"><label class="label" for="oText">Title</label><input id="oText" maxlength="60" placeholder="No title" spellcheck="false"></div>
+      <div class="row"><label class="label" for="oSub">Second line</label><input id="oSub" maxlength="60" placeholder="None" spellcheck="false"></div>
+      <div class="row"><label class="label" for="oMotion">Movement</label><select id="oMotion"></select></div>
     </section>
     <div id="groups"></div>
     <section><button id="reset">Reset all sliders</button></section>
@@ -558,6 +577,217 @@ void main(){
   else outColor = clamp(vec4(d.rgb / max(d.a, 1e-4) + dz, d.a), 0.0, 1.0);
 }`;
 
+/* The Camcorder style: another style is the footage, worn by tape glitches, with the viewfinder text burnt in. */
+
+/* 5 x 7 dot font from space to Z: five columns per character, top dot in the lowest bit. */
+const DOTS = '0000000000 00005f0000 0007000700 147f147f14 242a7f2a12 2313086462 3649562050 0008070300 001c224100 0041221c00 2a1c7f1c2a 08083e0808 0050300000 0808080808 0060600000 2010080402 3e5149453e 00427f4000 4261514946 2141454b31 1814127f10 2745454539 3c4a494930 0171090503 3649494936 064949291e 0036360000 0056360000 0814224100 1414141414 0041221408 0201510906 324979413e 7e1111117e 7f49494936 3e41414122 7f4141221c 7f49494941 7f09090901 3e4149497a 7f0808087f 00417f4100 2040413f01 7f08142241 7f40404040 7f020c027f 7f0408107f 3e4141413e 7f09090906 3e4151215e 7f09192946 4649494931 01017f0101 3f4040403f 1f2040201f 3f4038403f 6314081463 0708700807 6151494543'.split(' ').map(h => h.match(/../g).map(x => parseInt(x, 16)));
+/* Accents as dots [column, row] around the letter, by combining mark. */
+const MARKS = { '\u0301': [[3, -3], [2, -2]], '\u0300': [[1, -3], [2, -2]], '\u0302': [[2, -3], [1, -2], [3, -2]], '\u0308': [[1, -2], [3, -2]], '\u0303': [[1, -2], [2, -3], [3, -2]], '\u030a': [[2, -3], [2, -2]], '\u0327': [[2, 7], [1, 8]] };
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const DATE_STYLES = { us: 'DEC. 24 1998', eu: '24.12.1998', iso: '1998-12-24', short: "24 DEC '98" };
+const TAPE = { footage: 'waves', status: 'REC', caption: '', date: '1998-12-24', time: '23:47:05', dateStyle: 'us', h12: true, runs: true, showDate: true, showTime: true, counter: true, battery: true, frame: true, color: '#ffffff' };
+
+/* What the viewfinder says after `seconds` of recording. */
+function tapeText(tape, seconds) {
+  const two = v => String(v).padStart(2, '0'), n = (s, re, d) => (re.exec(s || '') || d).slice(1).map(Number), gone = Math.floor(seconds + 1e-6);
+  const [y, mo, d] = n(tape.date, /^(\d+)-(\d+)-(\d+)/, [0, 1998, 12, 24]), [h, mi, s = 0] = n(tape.time, /^(\d+):(\d+)(?::(\d+))?/, [0, 0, 0, 0]).map(v => v || 0);
+  const at = new Date(0); at.setUTCFullYear(y, mo - 1, d); at.setUTCHours(h, mi, s + (tape.runs ? gone : 0));
+  const Y = at.getUTCFullYear(), M = at.getUTCMonth(), D = at.getUTCDate(), H = at.getUTCHours();
+  const date = { us: `${MONTHS[M]}. ${D} ${Y}`, eu: `${two(D)}.${two(M + 1)}.${Y}`, iso: `${Y}-${two(M + 1)}-${two(D)}`, short: `${D} ${MONTHS[M]} '${two(Y % 100)}` }[tape.dateStyle];
+  const clock = `${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())}`;
+  return { status: tape.status.trim(), blink: seconds % 1 < 0.6, caption: tape.caption.trim(), date: tape.showDate ? date : '', time: tape.showTime ? (tape.h12 ? `${H < 12 ? 'AM' : 'PM'} ${String(H % 12 || 12).padStart(2)}:${clock}` : `${two(H)}:${clock}`) : '', counter: tape.counter ? `${Math.floor(gone / 3600)}:${two(Math.floor(gone / 60) % 60)}:${two(gone % 60)}` : '', battery: tape.battery, frame: tape.frame, color: tape.color };
+}
+
+/* Draws the viewfinder; the short side is 720 pixels. */
+function drawTapeText(canvas, w, h, t, scale) {
+  const k = 720 / Math.min(w, h), W = canvas.width = Math.round(Math.min(w * k, 4096)), H = canvas.height = Math.round(Math.min(h * k, 4096)), g = canvas.getContext('2d', { willReadFrequently: true });
+  const dot = Math.max(0.5, 3.9 * scale), mx = Math.max(W * 0.06, 34), my = Math.max(H * 0.06, 34), row = dot * 11;
+  const plain = s => s.toUpperCase().normalize('NFD').match(/\P{M}\p{M}*/gu) || [], wide = s => plain(s).length * 6 * dot - dot;
+  const paint = (draw, color) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.save(); g.translate(dot * 0.7, dot * 0.7); draw(); g.restore(); g.fillStyle = color; draw(); };
+  const say = (text, x, y, color = t.color, max = W - 2 * mx) => {
+    const fit = Math.min(1, max / Math.max(wide(text), 1));
+    paint(() => { g.save(); g.translate(x, y); g.scale(fit, 1); plain(text).forEach((c, i) => { const cols = DOTS[c.codePointAt(0) - 32], cx = i * 6 * dot;
+      if (cols) for (const m of [...c].slice(1)) for (const [a, b] of MARKS[m] || []) g.fillRect(cx + a * dot, b * dot, dot * 1.12, dot * 1.12);
+      if (cols) cols.forEach((bits, a) => { for (let b = 0; b < 7; b++) if (bits >> b & 1) g.fillRect(cx + a * dot, b * dot, dot * 1.12, dot * 1.12); });
+      else { g.font = `700 ${dot * 8}px ui-monospace, Menlo, Consolas, monospace`; g.textBaseline = 'alphabetic'; g.fillText(c, cx, dot * 7, dot * 6); } }); g.restore(); }, color);
+  };
+  const right = (text, y, color) => say(text, W - mx - Math.min(wide(text), W - 2 * mx), y, color);
+  if (t.status) {
+    const kind = plain(t.status).join(''), icon = /^REC/.test(kind) ? 'rec' : /^PLAY/.test(kind) ? 'play' : /^(PAUSE|STILL)/.test(kind) ? 'pause' : '', s = dot * 7;
+    if (icon === 'rec') { if (t.blink) paint(() => { g.beginPath(); g.arc(mx + s / 2, my + s / 2, s * 0.5, 0, 7); g.fill(); }, '#ff2a1f'); }
+    else if (icon === 'play') paint(() => { g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + s * 0.9, my + s / 2); g.lineTo(mx, my + s); g.fill(); }, t.color);
+    else if (icon) paint(() => { g.fillRect(mx, my, s * 0.3, s); g.fillRect(mx + s * 0.5, my, s * 0.3, s); }, t.color);
+    say(t.status, mx + (icon ? s * 1.5 : 0), my, t.color, W * 0.5 - mx);
+  }
+  let top = my;
+  if (t.battery) { const bw = dot * 15, bh = dot * 7, x = W - mx - bw; paint(() => { g.fillRect(x, top, bw - dot * 1.5, dot); g.fillRect(x, top + bh - dot, bw - dot * 1.5, dot); g.fillRect(x, top, dot, bh); g.fillRect(x + bw - dot * 2.5, top, dot, bh); g.fillRect(x + bw - dot * 1.5, top + dot * 2, dot * 1.5, dot * 3); for (let i = 0; i < 2; i++) g.fillRect(x + dot * (2 + i * 3.6), top + dot * 2, dot * 2.6, dot * 3); }, t.color); top += row; }
+  if (t.counter) right(t.counter, top);
+  let low = H - my - dot * 7; const left = Math.max(t.date ? wide(t.date) : 0, t.time ? wide(t.time) : 0);
+  if (t.caption && left + wide(t.caption) + dot * 12 <= W - 2 * mx) right(t.caption, low); else if (t.caption) { say(t.caption, mx, low); low -= row; }
+  if (t.date) { say(t.date, mx, low); low -= row; }
+  if (t.time) say(t.time, mx, low);
+  if (t.frame) { const s = Math.min(W, H) * 0.055, x0 = W * 0.27, x1 = W * 0.73, y0 = H * 0.27, y1 = H * 0.73, b = Math.max(1, dot * 0.6); paint(() => { for (const [x, y, a, c] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.fillRect(a > 0 ? x : x - s, c > 0 ? y : y - b, s, b); g.fillRect(a > 0 ? x : x - b, c > 0 ? y : y - s, b, s); } g.fillRect(W / 2 - s * 0.35, H / 2 - b / 2, s * 0.7, b); g.fillRect(W / 2 - b / 2, H / 2 - s * 0.35, b, s * 0.7); }, t.color); }
+  return g.getImageData(0, 0, W, H);
+}
+
+/* Everything the shader needs at moment t of a loop of `dur` seconds. Whole repeats keep the loop closed. */
+function tapeMotion(t, dur, f, seed) {
+  const start = 0.2 + f.evolve, slots = Math.max(1, Math.round(dur / 1.4)), first = Math.floor(start), place = start + t * slots, a = Math.PI * 2 * t, c = Math.max(1, Math.round(dur / 4)), s = f.shake / 100;
+  return {
+    uPhase: place - Math.floor(place), uSlot: first + (Math.floor(place) - first) % slots, uTick: Math.floor(t * dur * 24 + 1e-6) + Math.floor(f.evolve * 24),
+    uRoll: (((seed >>> 8 & 255) / 256 + t * Math.max(1, Math.round(dur / 6)) + f.evolve * 0.3) % 1 + 1) % 1,
+    uShake: [0.013 * s * (Math.sin(a * c + 1) + 0.5 * Math.sin(a * (2 * c + 1) + 2)), 0.016 * s * (Math.sin(a * c + 4) + 0.5 * Math.sin(a * (3 * c + 1)))],
+    tTrack: f.track / 100, tGlitch: f.glitch / 100, tJitter: f.jitter / 100, tBleed: f.bleed / 100, tWear: f.wear / 100, tHead: f.head / 100, tFade: f.faded / 100, tShake: s
+  };
+}
+
+FIELDS.blue = `vec4 field(vec2 p){ return vec4(0.004, 0.012, 0.62, 1.0); }`;
+
+GLSL.tape = () => HEAD + FIELD_LIB + `
+uniform sampler2D uFoot, uOsd; uniform vec2 uShake;
+uniform float uTick, uPhase, uSlot, uRoll, tTrack, tGlitch, tJitter, tBleed, tWear, tHead, tFade, tShake;
+const mat3 TO = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
+const mat3 FROM = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
+vec3 dice(float a, float b, float c){ return hash3(vec3(a, b, c + uSeed.x * 97.0)); }
+/* Footage and text as the camera recorded them, roughly in display brightness. */
+vec4 shot(vec2 p){
+  vec2 q = (p - 0.5) / (1.0 + 0.06 * abs(tShake)) + 0.5 + uShake; vec4 f = texture(uFoot, vec2(q.x, 1.0 - q.y)); f.rgb = sqrt(clamp(f.rgb, 0.0, 1.0));
+  vec4 o = texture(uOsd, p); float seen = step(0.0, p.x) * step(p.x, 1.0);
+  return vec4(mix(f.rgb, sqrt(o.rgb), o.a) * seen, max(f.a, o.a));
+}
+void main(){
+  vec2 st = vec2(uv.x, 1.0 - uv.y); float sh = min(uSize.x, uSize.y), wide = sh / uSize.x, line = floor(st.y * uSize.y / sh * 480.0), y = st.y;
+  vec3 r = dice(line, uTick, 1.0), g = dice(uSlot, 3.0, 5.0), beat = dice(uTick, 8.0, 9.0);
+  /* One possible accident per slot of time: tearing, rolling, colour loss or a storm of dropouts. */
+  float on = step(g.x, tGlitch * 1.1 - 0.02) * smoothstep(0.0, 0.05, uPhase) * (1.0 - smoothstep(0.3 + 0.4 * g.z, 0.36 + 0.4 * g.z, uPhase));
+  float amp = on * (0.45 + 0.55 * beat.x) * (0.5 + tGlitch); int kind = int(g.y * 4.0);
+  float dx = (r.x - 0.5) * 0.010 * tJitter + sin(line * 0.045 + uTick * 1.3) * 0.0028 * tJitter;
+  float black = 0.0, snow = 0.0, hueTurn = 0.0, storm = 0.0;
+  float d = abs(y - uRoll); d = min(d, 1.0 - d); float band = exp(-d * d / 0.0022) * tTrack;
+  dx += band * ((r.y - 0.5) * 0.16 + 0.05); snow += band * step(0.42, dice(line, uTick, 12.0).x) * 0.9;
+  float foot = smoothstep(1.0 - 0.045 * min(tHead * 1.6, 2.0), 1.0, y) * step(0.001, tHead);
+  dx += foot * (0.10 + 0.26 * foot * tHead + (r.z - 0.5) * 0.10); snow += foot * 0.45;
+  if (on > 0.0) {
+    dx += amp * 0.035 * sin(y * 9.0 + uTick * 0.9);
+    if (kind == 0 || kind == 3) { float n = 5.0 + 16.0 * g.z, blk = floor(y * n + beat.y * 3.0); vec3 b = dice(blk, floor(uTick / 2.0), uSlot + 20.0); if (b.x < 0.5) { dx += (b.y - 0.5) * 0.55 * amp; hueTurn += (b.z - 0.5) * 2.0 * amp; } }
+    if (kind == 1) { float off = fract(uPhase * 2.6) * on; y = fract(y + (g.z > 0.5 ? off : 1.0 - off)); black = 1.0 - smoothstep(0.012, 0.03, min(y, 1.0 - y)); dx += amp * 0.12 * exp(-min(y, 1.0 - y) * 14.0); }
+    if (kind == 2) hueTurn += amp * (2.2 + 1.5 * sin(line * 0.02 + uTick));
+    if (kind == 3) storm = amp;
+  }
+  vec2 p = vec2(st.x + dx * wide, y);
+  /* The tape keeps brightness fairly sharp, but smears colour far to the right. */
+  float soft = (0.0012 + 0.0022 * tBleed) * wide; vec4 a = shot(p) * 0.4 + (shot(p - vec2(soft, 0.0)) + shot(p + vec2(soft, 0.0))) * 0.3;
+  vec3 yiq = TO * a.rgb; vec2 iq = vec2(0.0); float w = 0.0;
+  if (tBleed != 0.0) { for (int i = 0; i < 10; i++) { float t = (float(i) + r.z * 0.5) / 9.0, k = 1.0 - 0.75 * t; iq += (TO * shot(p - vec2((t * 0.062 - 0.012) * tBleed * wide, 0.0)).rgb).yz * k; w += k; } iq /= w; } else iq = yiq.yz;
+  float ghost = dot(shot(p - vec2(0.024 * wide, 0.0)).rgb, vec3(0.299, 0.587, 0.114)); yiq.x += (yiq.x - ghost) * 0.16 * tBleed;
+  iq *= rot(hueTurn + (r.y - 0.5) * 0.25 * tWear); iq *= (1.0 + (kind == 2 ? 1.4 * amp : 0.0)) * (1.0 - 0.6 * tFade) * (1.0 - band * 0.8);
+  /* Grain of the tape, and dropouts: short white scratches with a fading tail. */
+  float cell = st.x / wide * 480.0; vec3 n = dice(floor(cell / 1.6), line, uTick + 31.0);
+  float lum = yiq.x + (n.x - 0.5) * 0.30 * tWear * (0.5 + 0.5 * a.a), light = 0.0; snow = min(snow + storm * 0.25, 1.5);
+  light += snow * smoothstep(0.35, 1.0, dice(floor(cell / (3.0 + 9.0 * r.x)), line, uTick + 57.0).x);
+  vec3 q = dice(floor(line / 2.0), uTick, 71.0); if (q.x < 0.011 * tWear + 0.10 * storm) { float x = (st.x - q.y) / (0.04 + 0.30 * q.z * q.z); light += step(0.0, x) * exp(-3.0 * x) * step(0.25, n.y) * 0.9; }
+  vec3 c = FROM * vec3(lum, iq); c = mix(c, c * 0.80 + vec3(0.075, 0.065, 0.085) * a.a, tFade) + light;
+  c = clamp(c, 0.0, 1.0) * (1.0 - black); outColor = vec4(c * c, clamp(max(max(a.a, light), black), 0.0, 1.0));
+}`;
+
+/* The Outrun style: striped sun, neon road and low-poly rocks rushing past, with a chrome title. */
+const TITLE = { text: 'OUTRUN', sub: 'Night drive', motion: 'toward' };
+const TITLE_MOTIONS = { toward: 'Drives toward you', away: 'Drives away', float: 'Floats in place', fixed: 'Stays still' };
+
+/* Draws the title; answers straight-alpha pixels whose clear parts carry the outline colour (no dark fringe). */
+function drawTitle(canvas, title, colors) {
+  const g = canvas.getContext('2d', { willReadFrequently: true }), big = 'italic 900 300px "Avenir Next", "Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif', script = '600 190px "Snell Roundhand", "Brush Script MT", "Segoe Script", "Dancing Script", cursive';
+  const text = title.text.trim(), sub = title.sub.trim(); if (!text && !sub) return null;
+  const size = font => s => { g.font = font; return s ? g.measureText(s).width : 0; }, w1 = size(big)(text), w2 = size(script)(sub), pad = 90;
+  const full = Math.max(w1, w2) + pad * 2, tall = (text ? 330 : 0) + (sub ? (text ? 130 : 260) : 0) + pad * 2, k = Math.min(1, 4000 / full);
+  canvas.width = Math.ceil(full * k); canvas.height = Math.ceil(tall * k); g.scale(k, k); g.lineJoin = 'round'; g.textBaseline = 'alphabetic';
+  const c = t => colors[Math.round(t * (colors.length - 1))], neon = c(0.5), light = c(1);
+  if (text) {
+    const x = (full - w1) / 2, y = pad + 270, chrome = g.createLinearGradient(0, y - 235, 0, y + 20); g.font = big;
+    for (const [at, col] of [[0, c(0.35)], [0.3, '#ffffff'], [0.5, light], [0.53, c(0)], [0.68, neon], [0.9, light], [1, '#ffffff']]) chrome.addColorStop(at, col);
+    g.strokeStyle = neon; g.globalAlpha = 0.35; g.lineWidth = 44; g.strokeText(text, x, y); g.globalAlpha = 1; g.lineWidth = 26; g.strokeText(text, x, y);
+    g.strokeStyle = '#08010f'; g.lineWidth = 17; g.strokeText(text, x, y); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(text, x, y); g.fillStyle = chrome; g.fillText(text, x, y);
+  }
+  if (sub) {
+    g.save(); g.translate(full / 2, text ? pad + 395 : pad + 190); g.rotate(-0.055); g.font = script; const x = -w2 / 2 + (text ? w1 * 0.08 : 0);
+    g.strokeStyle = neon; g.globalAlpha = 0.4; g.lineWidth = 34; g.strokeText(sub, x, 0); g.globalAlpha = 1; g.lineWidth = 16; g.strokeText(sub, x, 0); g.fillStyle = '#ffffff'; g.fillText(sub, x, 0); g.restore();
+  }
+  const px = g.getImageData(0, 0, canvas.width, canvas.height), d = px.data, n = [1, 3, 5].map(i => parseInt(neon.slice(i, i + 2), 16));
+  for (let i = 0; i < d.length; i += 4) if (!d[i + 3]) { d[i] = n[0]; d[i + 1] = n[1]; d[i + 2] = n[2]; }
+  return px;
+}
+
+/* Where the road and the title are at moment t of a loop of `dur` seconds. */
+function outrunMotion(t, dur, f, speed, motion) {
+  const lap = speed ? Math.max(2, 2 * Math.round(Math.abs(speed) * dur / 2)) : 64, turns = Math.max(1, Math.round(dur / 8)), smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  let far = 1, show = 1;
+  if (motion === 'toward' || motion === 'away') { let u = 2 * ((0.5 + t * turns) % 1) - 1; if (motion === 'away') u = -u; far = Math.exp(-(3.2 * u ** 3 + 0.35 * u)); show = smooth(-1, -0.7, u) * (1 - smooth(0.6, 0.88, u)); }
+  if (motion === 'float') far = 1 - 0.07 * Math.sin(2 * Math.PI * t * turns);
+  return { uAdvance: !speed ? 0 : speed > 0 ? lap * t : lap * ((1 - t) % 1), uLap: lap, uFar: far, uShow: show, oHorizon: f.horizon / 100, oSun: f.sun / 100, oStripes: f.stripes, oPeaks: f.peaks / 100, oRocks: f.rocks / 100, oRockSize: f.rockSize / 100, oRoad: f.road / 100, oTitle: f.titleSize / 100, oTitleY: f.titleY / 100 };
+}
+
+FIELDS.outrun = `
+uniform sampler2D uTitle; uniform float uTitleRatio, uAdvance, uLap, uFar, uShow, oHorizon, oSun, oStripes, oPeaks, oRocks, oRockSize, oRoad, oTitle, oTitleY;
+const float EYE = 0.85; const int FACES = 12;
+vec3 roll(float a, float b){ return hash3(vec3(a, b, uSeed.x * 91.0 + 13.0)); }
+/* A line of half width w around whole numbers of v, filtered for a pixel that covers fw. */
+float lines(float v, float w, float fw){ float d = abs(fract(v - 0.5) - 0.5), k = max(w, fw * 0.6), a = 1.0 - smoothstep(k - fw * 0.6, k + fw * 0.6, d); return mix(a * min(w / k, 1.0), 2.0 * w, clamp(fw * 1.6 - 0.6, 0.0, 1.0)); }
+float ridge(float x, float salt){ float i = floor(x); return mix(roll(i, salt).x, roll(i + 1.0, salt).x, fract(x)); }
+/* Face k of a rock: outward direction and distance from its centre. */
+vec4 facet(int k, vec3 id){ float i = float(k) + 0.5, z = 1.0 - 2.0 * i / float(FACES), a = i * 2.399963 + id.x * TAU; vec3 j = roll(id.y * 900.0 + i, id.z * 900.0) - 0.5;
+  return vec4(normalize(vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z).xzy + j * 0.75), 0.68 + 0.30 * roll(i, id.y * 700.0 + id.z).x); }
+vec3 sky(float v){ return mix(mix(pal(0.0) * 0.30, pal(0.22) * 0.55, smoothstep(0.0, 0.65, v)), pal(0.5) * 0.85, pow(clamp(v, 0.0, 1.0), 3.2) * 0.8); }
+
+vec4 rocks(vec3 rd, float ground, float pix, vec3 fog){
+  float best = 1e9, rad = 0.0; vec3 at = vec3(0.0), id = vec3(0.0); float cell = floor(uAdvance), sub = uAdvance - cell;
+  for (int i = -1; i < 40; i++) { float row = mod(cell + float(i), uLap), depth = float(i) - sub;
+    for (int s = 0; s < 2; s++) { float side = s == 0 ? -1.0 : 1.0; vec3 h = roll(row + 5.0, side * 3.0); if (h.x > oRocks) continue;
+      vec3 q = roll(row + 5.0, side * 7.0 + 40.0); float r = (0.20 + 0.95 * q.x * q.x) * oRockSize * smoothstep(38.0, 27.0, depth);
+      vec3 c = vec3(side * (oRoad * 1.35 + r * 1.25 + 0.15 + 5.5 * h.y * h.y), r * 0.34, depth + 0.2 + 0.6 * h.z) - vec3(0.0, EYE, 0.0);
+      float b = dot(rd, c), m = dot(c, c) - b * b; if (m > r * r * 2.1 || b < -r * 1.45) continue;
+      float near = -1e9, off = 1e9; vec3 key = vec3(q.y, q.z, h.z);
+      for (int k = 0; k < FACES; k++) { vec4 f = facet(k, key); float dn = dot(rd, f.xyz), t = (f.w * r + dot(c, f.xyz)) / dn; if (dn < 0.0) near = max(near, t); else off = min(off, t); }
+      if (near < off && near > 0.06 && near < best && near < ground) { best = near; at = c; id = key; rad = r; } } }
+  if (best > 1e8) return vec4(0.0);
+  vec3 p = rd * best - at, n = vec3(0.0); float e = 1e9; int hit = 0; float low = 1e9;
+  for (int k = 0; k < FACES; k++) { vec4 f = facet(k, id); float d = f.w * rad - dot(p, f.xyz); if (d < low) { low = d; hit = k; n = f.xyz; } }
+  for (int k = 0; k < FACES; k++) if (k != hit) { vec4 f = facet(k, id); float c = dot(f.xyz, n); e = min(e, (f.w * rad - dot(p, f.xyz)) / sqrt(max(1.0 - c * c, 1e-4))); }
+  float px = pix * best, w = 0.0045 * uWidth, line = 1.0 - smoothstep(max(w, px * 0.5) - px * 0.5, max(w, px * 0.5) + px, e);
+  vec3 c = pal(0.10) * 0.10 + pal(0.30) * 0.30 * max(n.y, 0.0) + pal(0.72) * 0.75 * pow(max(dot(n, normalize(vec3(-sign(at.x) * 0.9, 0.35, 0.45))), 0.0), 1.5);
+  c = mix(c, pal(0.55) * 1.1, line * 0.9);
+  return vec4(mix(fog, c, exp(-best * 0.045)), 1.0);
+}
+
+vec4 field(vec2 p){
+  float sh = min(uSize.x, uSize.y), pix = 1.0 / sh, tall = uSize.y / sh, wide = uSize.x / sh, hor = (oHorizon - 0.5) * tall, up = hor - p.y; vec3 c, haze = pal(0.5) * 0.62;
+  float v = 1.0 - up / max(hor + tall * 0.5, 0.01);
+  if (up > 0.0) {
+    c = sky(v);
+    vec2 g = p * 34.0, i = floor(g); vec3 h = hash3(vec3(i, uSeed.x * 60.0 + 3.0)); if (h.z < uFlows / 800.0) { float d = length(fract(g) - 0.2 - 0.6 * h.xy) / 34.0, r = 0.0009 + 0.0011 * h.x * h.x; c += exp(-d * d / (r * r)) * (0.3 + h.y) * smoothstep(1.0, 0.45, v); }
+    float r = 0.30 * oSun; vec2 q = p - vec2(0.0, hor - r * 0.66); float d = length(q), k = q.y / max(r, 1e-4);
+    c += pal(0.62) * 0.40 * exp(-max(d - r, 0.0) * 5.5) * step(1e-4, r);
+    float body = clamp((r - d) / pix + 0.5, 0.0, 1.0);
+    if (oStripes > 0.0) { float s = (k + 0.25) * oStripes * 0.8, gap = clamp((k + 0.25) * 0.62, 0.0, 0.8), fw = oStripes * 0.8 * pix / max(r, 1e-4), z = fract(s - (uTime * floor(uLap / 16.0 + 0.5))); float dark = smoothstep(0.0, fw, z) * (1.0 - smoothstep(gap, gap + fw, z)); body *= 1.0 - dark * step(-0.25, k); }
+    c = mix(c, mix(pal(1.0), pal(0.55), smoothstep(-0.9, 0.75, k)) * 1.15, clamp(body, 0.0, 1.0));
+    for (int l = 0; l < 2; l++) { float a = float(l), f = mix(5.5, 9.0, a), x = p.x * f + 31.0 * a, open = mix(0.35, 1.0, smoothstep(0.05, 0.75, abs(p.x))), y = (ridge(x, 3.0 + a) * 0.8 + 0.2 * ridge(x * 3.0, 8.0 + a)) * mix(0.23, 0.12, a) * oPeaks * open;
+      float e = y - up, in1 = clamp(e / pix + 0.5, 0.0, 1.0); vec3 m = mix(pal(0.05) * 0.10, haze * 0.65, exp(-up * mix(16.0, 26.0, a)) * 0.8);
+      m += pal(0.55) * 0.8 * exp(-max(e, 0.0) / (0.0016 * uWidth)) * mix(0.5, 0.9, a); c = mix(c, m, in1); }
+  } else {
+    float t = EYE / max(-up, 1e-4), x = p.x * t, z = t + uAdvance, fx = t * pix, fz = t * t / EYE * pix, w = 0.010 * uWidth, road = oRoad * 1.35, on = step(abs(x), road);
+    c = mix(pal(0.12) * 0.10, haze, exp(-(-up) * 11.0));
+    c += sky(1.0 - (-up) * 0.9) * 0.10 + pal(0.75) * 0.22 * exp(-p.x * p.x / (0.02 + 0.05 * oSun * oSun)) * exp(up * 5.0) * step(0.001, oSun);
+    float grid = max(lines(x - sign(x) * road, w, fx), lines(z, w, fz)) * (1.0 - on);
+    float edge = (1.0 - smoothstep(max(w * 1.8, fx * 0.6) - fx * 0.6, max(w * 1.8, fx * 0.6) + fx * 0.6, abs(abs(x) - road))) * step(1e-3, road);
+    float dash = (1.0 - smoothstep(max(w * 1.6, fx * 0.6) - fx * 0.6, max(w * 1.6, fx * 0.6) + fx * 0.6, abs(x))) * mix(smoothstep(0.0, fz + 0.02, fract(z * 0.5)) * (1.0 - smoothstep(0.42, 0.44 + fz, fract(z * 0.5))), 0.42, clamp(fz - 0.4, 0.0, 1.0)) * on;
+    c = mix(c, c * 0.45, on); float fade = exp(-t * 0.045);
+    c += pal(0.5) * 1.25 * grid * fade + pal(0.62) * 1.7 * edge * (0.25 + 0.75 * fade) + pal(1.0) * 1.1 * dash * fade;
+  }
+  if (oRocks > 0.0 && up < 1.3 * oRockSize + 0.1) { vec4 s = vec4(0.0); for (int i = 0; i < 4; i++) { vec2 o = (vec2(i & 1, i >> 1) - 0.5) * 0.5 + vec2(i == 1 || i == 2 ? 0.12 : -0.12, 0.0), q = p + o * pix; float u = hor - q.y; vec3 rd = vec3(q.x, u, 1.0); float l = length(rd); s += rocks(rd / l, u < 0.0 ? EYE / -u * l : 1e8, pix, haze); } s *= 0.25; c = c * (1.0 - s.a) + s.rgb; }
+  if (uShow > 0.0 && uTitleRatio > 0.0) { float w = min(wide * 0.86, tall * 0.5 * uTitleRatio) * oTitle / uFar, y = hor + ((oTitleY - 0.5) * tall - hor) / uFar; vec2 q = (p - vec2(0.0, y)) / vec2(w, w / uTitleRatio) + 0.5;
+    vec2 gx = vec2(pix / w * float(textureSize(uTitle, 0).x), 0.0); if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) { vec4 o = textureLod(uTitle, q, max(log2(gx.x), 0.0)); o.a *= uShow; c = mix(c, o.rgb * 1.1, o.a); } }
+  return vec4(c, 1.0);
+}`;
+
 </script>
 <script>
 /* Core: the Blood module (WebAssembly). Renderer: the WebGL2 pipeline.
@@ -770,10 +1000,10 @@ class Renderer {
     set[slot] = this.texture(set.w, set.h, gl.SRGB8_ALPHA8);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, set.w, set.h, gl.RGBA, gl.UNSIGNED_BYTE, data);
   }
-  drawStrokes(set, scale, scene) {
+  drawStrokes(set, dst, scale, scene) {
     const gl = this.gl, f = scene.form;
     const common = { uLut: this.lut, uSize: [set.w, set.h], uScale: scale, uLight: f.light / 100, uSoft: f.soft / 100, uInk: f.ink / 100 };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, set.ink.fbo); gl.viewport(0, 0, set.w, set.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.viewport(0, 0, set.w, set.h);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (this.strokes.n > 3) { this.use(this.program('stroke', () => GLSL.strokeVS, () => GLSL.strokeFS), common); gl.bindVertexArray(this.strokes.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.strokes.n - 3); }
     if (this.dots.n) { this.use(this.program('dot', () => GLSL.dotVS, () => GLSL.dotFS), common); gl.bindVertexArray(this.dots.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.dots.n); }
@@ -782,12 +1012,14 @@ class Renderer {
   }
   /* scene: { style, kind, trace, seed, palette, form, fx, alpha, custom, time, drift, loop, frame }. Draws into `out` (null = the page). */
   render(name, w, h, scene, out = null, premul = true) {
-    const gl = this.gl, set = this.set(name, w, h), keys = set.keys, { form: f, fx } = scene;
+    const gl = this.gl, set = this.set(name, w, h), keys = set.keys, { fx, tape } = scene;
+    if (tape) scene = { ...scene, ...scene.foot };
+    const f = scene.form, dst = tape ? set.foot ||= set.make(w, h) : set.ink;
     const short = Math.min(w, h), scale = short / 1080;
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time] : 0, drift, loop, scene.trace === 5 ? this.glyphText : 0]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time] : 0, drift, loop, scene.road || 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
     if (keys.ink !== inkKey) {
       if (scene.kind === 'trace' || js) {
         const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
@@ -798,16 +1030,35 @@ class Renderer {
           this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
         }
         if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); set.jsId = scene.custom.id; }
-        if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, set.ink);
-        else { gl.bindFramebuffer(gl.FRAMEBUFFER, set.ink.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-        this.drawStrokes(set, scale, scene);
+        if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
+        else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        this.drawStrokes(set, dst, scale, scene);
       } else {
         const user = scene.kind === 'custom' && this.programs.user;
         const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
+        if (scene.road) {
+          const key = JSON.stringify([scene.road.title, scene.road.colors]);
+          if (this.titleKey !== key) {
+            const px = drawTitle(this.titleCanvas ||= document.createElement('canvas'), scene.road.title, scene.road.colors); if (this.title) gl.deleteTexture(this.title); this.titleKey = key; this.titleRatio = px ? px.width / px.height : 0;
+            this.title = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.title); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, px || new ImageData(1, 1)); gl.generateMipmap(gl.TEXTURE_2D);
+            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+          }
+        }
         const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
-        this.pass(prog, { uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100 }, set.ink);
+        this.pass(prog, { uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
       }
-      keys.ink = inkKey; keys.blur = null;
+      keys.ink = inkKey; keys.blur = null; keys.tape = null;
+    }
+    if (tape) {
+      const osdKey = JSON.stringify([w / h, tape.text, tape.size]), tapeKey = osdKey + JSON.stringify(tape.motion);
+      if (keys.tape !== tapeKey) {
+        if (this.osdKey !== osdKey) {
+          const px = drawTapeText(this.osdCanvas ||= document.createElement('canvas'), w, h, tape.text, tape.size); if (this.osd) gl.deleteTexture(this.osd);
+          this.osd = this.texture(px.width, px.height, gl.SRGB8_ALPHA8); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, px.width, px.height, gl.RGBA, gl.UNSIGNED_BYTE, px.data); this.osdKey = osdKey;
+        }
+        this.pass(this.program('tape', () => GLSL.quad, GLSL.tape), { uFoot: dst.tex, uOsd: this.osd, uSize: [w, h], uSeed: seed4, ...tape.motion }, set.ink);
+        keys.tape = tapeKey; keys.blur = null;
+      }
     }
     const sigma = Math.max(fx.blur, 0) * scale, blurKey = String(sigma);
     if (keys.blur !== blurKey) { set.view = sigma > 0.15 ? this.blur(set, sigma) : set.ink; keys.blur = blurKey; keys.bloom = null; }
@@ -1131,7 +1382,12 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 
 /* key: [label, min, max, step, default, unit]. Typed values may go past min and max. */
 const FORM = {
-  flows: ['Count', 1, 600, 1, 220], bursts: ['Explosions', 0, 40, 1, 7], freq: ['Frequency', 0.1, 8, 0.05, 2], length: ['Length', 10, 800, 5, 240], width: ['Width', 0.2, 20, 0.1, 2],
+  flows: ['Count', 1, 600, 1, 220], bursts: ['Explosions', 0, 40, 1, 7],
+  glitch: ['Glitches', 0, 100, 1, 55, '%'], track: ['Tracking', 0, 100, 1, 45, '%'], jitter: ['Line jitter', 0, 100, 1, 30, '%'], bleed: ['Color bleed', 0, 100, 1, 50, '%'], wear: ['Tape noise', 0, 100, 1, 35, '%'],
+  head: ['Bottom tear', 0, 100, 1, 45, '%'], faded: ['Faded color', 0, 100, 1, 30, '%'], shake: ['Hand shake', 0, 100, 1, 25, '%'], osd: ['Text size', 30, 250, 1, 100, '%'],
+  speed: ['Speed', 0, 30, 0.5, 6], horizon: ['Horizon', 10, 90, 1, 60, '%'], sun: ['Sun size', 0, 250, 1, 100, '%'], stripes: ['Sun stripes', 0, 24, 1, 8], peaks: ['Mountains', 0, 250, 1, 100, '%'],
+  rocks: ['Rocks', 0, 100, 1, 70, '%'], rockSize: ['Rock size', 10, 300, 1, 100, '%'], road: ['Road width', 0, 300, 1, 100, '%'], titleSize: ['Title size', 10, 300, 1, 100, '%'], titleY: ['Title height', 0, 100, 1, 30, '%'],
+  freq: ['Frequency', 0.1, 8, 0.05, 2], length: ['Length', 10, 800, 5, 240], width: ['Width', 0.2, 20, 0.1, 2],
   warp: ['Turbulence', 0, 300, 1, 100, '%'], spread: ['Variation', 0, 300, 1, 100, '%'], evolve: ['Evolve', 0, 10, 0.01, 0],
   light: ['Light mix', 0, 100, 1, 60, '%'], soft: ['Softness', 0, 100, 1, 30, '%'], ink: ['Opacity', 0, 200, 1, 80, '%'],
   pulse: ['Light pulses', 0, 100, 1, 0, '%']
@@ -1159,13 +1415,15 @@ const STYLES = [
   { id: 'beams', name: 'Beams', kind: 'trace', trace: 3, use: S, form: { flows: 150, width: 7, spread: 160, soft: 70, light: 85, ink: 70 } },
   { id: 'matrix', name: 'Matrix', kind: 'trace', trace: 5, use: ['flows', 'bursts', 'warp', 'freq', 'length', 'width', 'spread', 'evolve', 'light', 'ink'], names: { flows: 'Streams', warp: 'Blast size', freq: 'Flicker', width: 'Character size', spread: 'Depth' }, form: { flows: 230, width: 2.6, length: 250, freq: 2, light: 40, ink: 100 }, palette: 'Matrix' },
   { id: 'rain', name: 'Rain', kind: 'trace', trace: 4, use: S.filter(k => k !== 'pulse'), form: { flows: 260, width: 3, length: 160, light: 80 } },
+  { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
+  { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
   { id: 'blank', name: 'Effects only', kind: 'field', use: [], form: {} },
   { id: 'custom', name: 'Custom', kind: 'custom', use: S, form: {} }
 ];
 const styleOf = id => STYLES.find(s => s.id === id) || STYLES[0];
 const PRESETS = [
   ['Ink and paper', '1a1a1f f1ebdd'], ['Signal', '10131f ff4b2b'], ['Lagoon', '04293a 2ec4b6'],
-  ['Matrix', '021a0a 0b7a34 2bea6a d2ffd9'], ['Ember', '1b0b14 d7263d ffb35c'], ['Moss', '10201a 4d8b5b d9e5a7'], ['Dusk', '1d1a3f a14a8c ffb199'],
+  ['Outrun', '12022f 5a108f c2188f ff2e88 ff8a3c ffe27a'], ['Matrix', '021a0a 0b7a34 2bea6a d2ffd9'], ['Ember', '1b0b14 d7263d ffb35c'], ['Moss', '10201a 4d8b5b d9e5a7'], ['Dusk', '1d1a3f a14a8c ffb199'],
   ['Ocean deep', '03045e 0077b6 00b4d8 90e0ef'], ['Desert rose', '590d22 bc4749 f08080 ffe8d6'], ['Acid rain', '003049 d62828 fcbf49 eae2b7'],
   ['Golden hour', '3d1d2e c1440e f08a24 ffd166 fff3b0'], ['Aurora', '0b1f3a 0f6e6e 35c69a a8e063 f7fff7'], ['Neon', '1b0f3b 9b5de5 f15bb5 00bbf9 00f5d4'],
   ['Ultraviolet', '240046 5a189a 7b2cbf 9d4edd c77dff e0aaff'], ['Reef', '012a4a 01607a 2a9d8f 8ecf9d ffb27a ff6f59'], ['Orchard', '2b1a12 6a2e1f b5472f e08e45 9fae5b f0e2b6'],
@@ -1176,12 +1434,12 @@ const RATIOS = [[16, 9], [9, 16], [4, 3], [3, 4], [3, 2], [2, 3], [1, 1], [21, 9
 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lumen2.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lumen2.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 const formOf = s => ({ ...defaults(FORM), ...s.form });
-const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
+const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
 let state = { ...fresh(), ...store.get('state', {}) };
-state.fx = { ...defaults(FX_FLAT), ...state.fx };
+state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.title = { ...TITLE, ...state.title };
 let core, renderer, runner, exportRunner, custom = null;
 
-const form = () => ({ ...formOf(styleOf(state.style)), ...state.forms[state.style] });
+const formFor = id => ({ ...formOf(styleOf(id)), ...state.forms[id] }), form = () => formFor(state.style);
 const rgbOf = list => Uint8Array.from(list.flatMap(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))));
 const rgbList = () => rgbOf(state.palette);
 const randomSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(2)), v => v.toString(36)).join('').slice(0, 9);
@@ -1215,7 +1473,14 @@ function valuesAt(t) {
   }
   return { form: f, fx, drift, loop };
 }
-function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); return { style: s.id, kind: s.kind, trace: s.trace, seed: core.seed(state.seed), palette: rgbList(), ...v, alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
+/* What Outrun adds: the road ahead and the title. The speed itself cannot be animated, so the loop always closes. */
+const roadParts = (f, t, colors = state.palette) => ({ road: { title: state.title, colors, motion: outrunMotion(t, state.anim.dur, f, formFor('outrun').speed, state.title.motion) } });
+/* What the Camcorder adds to a scene: the style it films, and the tape at moment t. */
+function tapeParts(f, t, seed) {
+  const id = state.tape.footage, blue = id === 'blue', s = blue ? { id: 'blue', kind: 'field' } : styleOf(id), g = blue ? defaults(FORM) : formFor(id), dur = state.anim.dur;
+  return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + f.evolve }, ...(id === 'outrun' ? roadParts(g, t) : {}) }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * dur), motion: tapeMotion(t, dur, f, seed) } };
+}
+function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
 function previewSize() { const { w, h } = state.size, k = Math.min(1, Math.sqrt(PREVIEW_MAX / (w * h))) * (dragging || playing ? slow : 1); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }
 function fit() {
   const c = $('canvas'), v = $('view'), { w, h } = state.size;
@@ -1279,6 +1544,7 @@ function slider(key, spec, get, set) {
   num.setAttribute('aria-label', name + ', any value');
   const live = el('i', { className: 'live', hidden: true }), wave = el('button', { className: 'wave', innerHTML: WAVE, title: 'Animate ' + name.toLowerCase(), onclick: () => toggleTrack(key) });
   wave.setAttribute('aria-label', 'Animate ' + name);
+  if (key === 'speed') wave.style.visibility = 'hidden';
   const track = trackRow(key, spec), line = el('div', { className: 'slider' }, label, range, live, num, wave), box = el('div', {}, line, track.row);
   const base = () => FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
   const show = () => { const v = get(), at = Math.min(1, Math.max(0, (v - min) / (max - min))); range.value = v; range.style.setProperty('--at', `calc(${at * 100}% + ${7 - at * 14}px)`); if (document.activeElement !== num) num.value = tidy(v) + unit; line.classList.toggle('beyond', v < min || v > max); line.classList.toggle('changed', v !== base()); wave.setAttribute('aria-pressed', !!state.anim.tracks[key]); track.show(); };
@@ -1314,6 +1580,7 @@ function toggleTrack(key) {
 }
 
 /* ---- motion ---- */
+const selfMoving = () => state.style === 'camcorder' || state.style === 'outrun';
 const MOTION_SETS = {
   Calm: { evolve: ['flow', 2, 1] },
   Fast: { evolve: ['flow', 6, 1] },
@@ -1326,6 +1593,7 @@ function setMotion(name) { state.anim.tracks = Object.fromEntries(Object.entries
 function motionNote() {
   const use = styleOf(state.style).use, list = Object.entries(state.anim.tracks).filter(([k]) => FX_FLAT[k] || use.includes(k));
   const jumps = list.filter(([k, t]) => t.m === 'sweep' && !((FX_FLAT[k] || FORM[k])[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
+  if (selfMoving()) { $('motionNote').textContent = (state.style === 'outrun' ? 'The road and the title always move while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
   $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of Sweep on: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
 }
 function showTime() {
@@ -1333,7 +1601,7 @@ function showTime() {
   const v = loops() ? valuesAt(time) : null;
   for (const k in sliders) sliders[k].tick(v && state.anim.tracks[k] && state.anim.tracks[k].m !== 'flow' ? (FORM[k] ? v.form[k] : v.fx[k]) : null);
 }
-function play() { if (exporting) return; if (!Object.keys(state.anim.tracks).length) return setMotion('Calm'); playing = true; lastTick = performance.now(); showTime(); draw(); }
+function play() { if (exporting) return; if (!Object.keys(state.anim.tracks).length && !selfMoving()) return setMotion('Calm'); playing = true; lastTick = performance.now(); showTime(); draw(); }
 function pause() { playing = false; slow = 1; showTime(); draw(); commit(); }
 function stop() { playing = false; slow = 1; time = 0; showTime(); draw(); }
 
@@ -1414,13 +1682,28 @@ function paletteLook() { document.documentElement.style.setProperty('--ramp', `l
 function setPalette(p) { state.palette = p; syncPalette(); draw(); commit(); thumbsSoon(); }
 function randomColors(n) { const b = core.randomPalette(randomInt(), n); return Array.from({ length: n }, (_, i) => '#' + [0, 1, 2].map(k => b[i * 3 + k].toString(16).padStart(2, '0')).join('')); }
 
+/* ---- viewfinder ---- */
+const TAPE_SHOW = { showDate: 'Date', showTime: 'Time', runs: 'Clock runs', h12: 'AM / PM', counter: 'Counter', battery: 'Battery', frame: 'Frame' };
+const TAPE_FIELDS = { tFootage: 'footage', tStatus: 'status', tCaption: 'caption', tDate: 'date', tTime: 'time', tDateStyle: 'dateStyle', tColor: 'color' };
+const TITLE_FIELDS = { oText: 'text', oSub: 'sub', oMotion: 'motion' };
+function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); }
+function setupTape() {
+  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }));
+  $('tDateStyle').replaceChildren(...Object.entries(DATE_STYLES).map(([v, t]) => el('option', { value: v, textContent: t })));
+  $('tShow').replaceChildren(...Object.entries(TAPE_SHOW).map(([k, t]) => { const b = el('button', { textContent: t, onclick: () => { state.tape[k] = !state.tape[k]; syncTape(); draw(); commit(); } }); b.dataset.k = k; return b; }));
+  for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; if (k === 'footage') syncStyle(); draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
+  $('oMotion').replaceChildren(...Object.entries(TITLE_MOTIONS).map(([v, t]) => el('option', { value: v, textContent: t })));
+  for (const [id, k] of Object.entries(TITLE_FIELDS)) { $(id).addEventListener('input', () => { state.title[k] = $(id).value; draw(); }); $(id).addEventListener('change', () => { commit(); thumbsSoon(); }); }
+  $('tNow').onclick = () => { const d = new Date(), z = v => String(v).padStart(2, '0'); state.tape.date = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; state.tape.time = [d.getHours(), d.getMinutes(), d.getSeconds()].map(z).join(':'); syncTape(); draw(); commit(); };
+}
+
 /* ---- styles ---- */
 let thumbTimer;
 function thumbsSoon() { clearTimeout(thumbTimer); thumbTimer = setTimeout(thumbs, 350); }
 function thumbs() {
   const w = 168, h = 105, base = scene();
   for (const s of STYLES) { if (s.kind === 'custom' || s.id === 'blank') continue;
-    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
+    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, foot: null, tape: null, road: null, ...(s.id === 'outrun' ? roadParts(formOf(s), 0, presetColors(s.palette)) : {}), ...(s.kind === 'tape' ? tapeParts({ ...formOf(s), osd: 210 }, 0, base.seed) : {}), time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
     const img = new ImageData(w, h); for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     $('t-' + s.id).getContext('2d').putImageData(img, 0, 0); }
 }
@@ -1428,12 +1711,13 @@ function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (o
 function syncStyle() {
   const s = styleOf(state.style); press($('styles'), b => b.dataset.id === s.id);
   for (const k in FORM) { sliders[k].box.hidden = !s.use.includes(k); sliders[k].call(s.names?.[k] || sliders[k].name); }
-  $('formGroup').hidden = !s.use.length; $('glyphRow').hidden = s.id !== 'matrix'; for (const k in sliders) sliders[k].show(); motionNote(); showTime();
+  $('formGroup').hidden = !s.use.length; $('glyphRow').hidden = s.id !== 'matrix' && !(s.id === 'camcorder' && state.tape.footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(s.id === 'camcorder' && state.tape.footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
 }
 function reseed() { state.seed = randomSeed(); $('seed').value = state.seed; draw(); commit(); }
 function surprise() {
   const r = () => randomInt() / 4294967296, list = STYLES.filter(s => s.kind !== 'custom' && s.id !== 'blank'), s = list[Math.floor(r() * list.length)], f = formOf(s);
   for (const k of ['flows', 'freq', 'length', 'width', 'warp', 'spread']) { const [, min, max, step] = FORM[k]; f[k] = +Math.min(max, Math.max(min, Math.round(f[k] * 2 ** ((r() - 0.5) * 1.5) / step) * step)).toFixed(3); }
+  if (s.kind === 'tape') { const from = STYLES.filter(q => q.kind === 'field' && q.id !== 'blank' || q.kind === 'trace'); state.tape.footage = from[Math.floor(r() * from.length)].id; }
   state.style = s.id; if (s.palette && !state.seen.includes(s.id)) state.seen.push(s.id); state.forms[s.id] = f; state.seed = randomSeed(); state.palette = r() < 0.4 ? PRESETS[Math.floor(r() * PRESETS.length)].colors.slice() : randomColors(3 + Math.floor(r() * 4));
   Object.assign(state.fx, { glow: Math.round(20 + r() * 60), glowSize: Math.round(20 + r() * 140), vignette: Math.round(r() * 40), grain: Math.round(r() * 8), chroma: r() < 0.3 ? Math.round(r() * 12) : 0, shine: r() < 0.25 ? Math.round(r() * 30) : 0, shineAngle: Math.round(r() * 360 - 180), backAngle: Math.round(r() * 360 - 180), blur: 0, hue: 0, exposure: 0 });
   syncAll(); draw(); commit(); thumbsSoon();
@@ -1549,7 +1833,7 @@ async function start() {
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); reseed(); }
     if (e.key === 'k') $('play').click(); if (e.key === 'r') surprise(); if (e.key === 'p') recolor(); if (e.key === 'd' && !$('download').disabled) download();
   });
-  new ResizeObserver(fit).observe($('view')); setupEditor(); syncAll(); historyButtons(); refreshCustomShader(); draw();
+  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTape(); syncAll(); historyButtons(); refreshCustomShader(); draw();
   requestAnimationFrame(() => setTimeout(thumbs, 60));
 }
 start().catch(e => { $('info').textContent = 'Lumen could not start: ' + e.message; });
