@@ -1,3 +1,4 @@
+# Custom Draw Algorithm Skill
 ---
 name: lumen-custom-code
 description: Write custom code for Lumen, the browser generator of abstract wallpapers, transparent overlays and looping videos. Use when someone asks for a Lumen custom style, snippet, algorithm or shader, wants to animate one, give it its own sliders or sound, or needs a Lumen snippet fixed.
