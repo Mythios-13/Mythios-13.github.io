@@ -1,0 +1,70 @@
+/// The WebAssembly surface: everything the page calls.
+namespace lumen.engine
+
+@export("lumen_seed")
+pub fn lumen_seed(text: [u8]) -> u32 { lumen.seed_of(text) }
+
+@export("lumen_palette")
+pub fn lumen_palette(seed: u32, mut out: [u8]) { lumen.random_palette(seed, mut out) }
+
+@export("lumen_gradient")
+pub fn lumen_gradient(colors: [u8], mut out: [f32]) { lumen.gradient(colors, mut out) }
+
+/// `shape`: width, height, flows, frequency, length, stroke width, warp, spread, evolve, drift,
+/// loop length, pulses, explosions. `counts` receives points, dots and glyphs.
+@export("lumen_trace")
+pub fn lumen_trace(style: u32, seed: u32, shape: [f32], mut pts: [f32], mut dots: [f32], mut glyphs: [f32], mut counts: [u32]) {
+    if shape.len() < 13 || counts.len() < 3 { return }
+    let p = lumen.Shape {
+        w: shape[0]
+        h: shape[1]
+        flows: shape[2]
+        freq: shape[3]
+        length: shape[4]
+        width: shape[5]
+        warp: shape[6]
+        spread: shape[7]
+        evolve: shape[8]
+        drift: shape[9]
+        span: shape[10]
+        pulse: shape[11]
+        bursts: shape[12]
+    }
+    lumen.trace(style, seed, p, mut pts, mut dots, mut glyphs, mut counts)
+}
+
+/// Writes everything of an MP4 that comes before its frames. See [[lumen.mp4_head]].
+@export("lumen_mp4_head")
+pub fn lumen_mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], mut out: [u8]) -> u32 {
+    lumen.mp4_head(info, sizes, keys, times, codec, mut out).to_u32()
+}
+
+@export("lumen_crc32")
+pub fn lumen_crc32(start: u32, data: [u8]) -> u32 { std.hash.crc32_from(start, data) }
+
+@export("lumen_png_rows")
+pub fn lumen_png_rows(rgba: [u8], w: u32, h: u32, ch: u32, mut out: [u8]) -> u32 {
+    lumen.png_rows(rgba, w.to_u64(), h.to_u64(), ch.to_u64(), mut out).to_u32()
+}
+
+/// Keeps every export in the module: a library holds only what its root reaches.
+@export("lumen_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let bytes: [u8; 4] = [0; 4]
+        let wide: [u8; 8] = [0; 8]
+        let floats: [f32; 12] = [0.0; 12]
+        let more: [f32; 12] = [0.0; 12]
+        let shape: [f32; 13] = [0.0; 13]
+        let glyphs: [f32; 16] = [0.0; 16]
+        let words: [u32; 9] = [0; 9]
+        let counts: [u32; 3] = [0; 3]
+        lumen_palette(lumen_seed(bytes), mut wide)
+        lumen_gradient(bytes, mut floats)
+        lumen_trace(0, 0, shape, mut floats, mut more, mut glyphs, mut counts)
+        let _ = lumen_mp4_head(words, words, bytes, words, bytes, mut wide)
+        let _ = lumen_crc32(0, bytes)
+        let _ = lumen_png_rows(bytes, 1, 1, 4, mut wide)
+    }
+    1
+}

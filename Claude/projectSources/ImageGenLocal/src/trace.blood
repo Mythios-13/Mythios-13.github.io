@@ -1,0 +1,267 @@
+/// Stroke styles. Each one writes polylines and dots that the GPU draws with exact anti-aliasing.
+///
+/// Space: the short side of the picture is 1080 units, so a scene is the same at every resolution.
+/// A point is 6 floats: x, y, half width, opacity, palette position, link (1 = joined to the next).
+/// A dot is 6 floats: x, y, radius, opacity, palette position, softness.
+namespace lumen
+
+const TAU: f32 = 6.2831853
+const STRIDE: u64 = 6
+const MARGIN: f32 = 80.0
+
+@derive(Copy)
+pub struct Shape {
+    w: f32
+    h: f32
+    flows: f32
+    freq: f32
+    length: f32
+    width: f32
+    warp: f32
+    spread: f32
+    evolve: f32
+    /// Animation: how far the noise has moved along its loop, and the length of that loop (0 = still).
+    drift: f32 = 0.0
+    span: f32 = 0.0
+    pulse: f32 = 0.0
+    bursts: f32 = 0.0
+}
+
+/// The loop's progress, 0 to 1.
+fn Shape.turn(p: Shape) -> f32 { if p.span >= 2.0 { p.drift / p.span } else { 0.0 } }
+
+/// `v` rounded to a whole number of repeats, at least one, so a loop closes.
+fn whole(v: f32) -> f32 { std.f32.max(std.f32.floor(v + 0.5), 1.0) }
+
+fn fract(v: f32) -> f32 { v - std.f32.floor(v) }
+
+/// How much of an output buffer is used.
+@derive(Copy)
+pub struct Fill { n: u64 = 0 }
+
+@inline
+fn put(mut out: [f32], mut at: Fill, x: f32, y: f32, size: f32, alpha: f32, color: f32, extra: f32) {
+    let i = at.n * STRIDE
+    if i + STRIDE > out.len() { return }
+    out[i] = x
+    out[i + 1] = y
+    out[i + 2] = size
+    out[i + 3] = alpha
+    out[i + 4] = color
+    out[i + 5] = extra
+    at.n += 1
+}
+
+/// Ends the current polyline.
+fn lift(mut out: [f32], at: Fill) {
+    if at.n > 0 { out[at.n * STRIDE - 1] = 0.0 }
+}
+
+fn count_of(v: f32, cap: f32) -> u64 { std.f32.clamp(v, 0.0, cap).to_u64() }
+
+/// Gradient noise at a depth that moves with the animation. The loop comes back to its first
+/// picture without a seam, and that first picture is exactly the still one.
+fn drifting(p: Shape, n: noise.Noise, x: f32, y: f32, z: f32) -> f32 {
+    if p.span < 2.0 { n.perlin3(x, y, z).value } else { looped(n, x, y, z, p.drift, p.span.to_i32()) }
+}
+
+/// Two octaves of gradient noise that `evolve` slides through.
+fn field(p: Shape, n: noise.Noise, x: f32, y: f32) -> f32 {
+    let z = p.evolve
+    drifting(p, n, x, y, z) + 0.45 * drifting(p, n, x * 2.1 + 17.3, y * 2.1 - 9.1, z * 1.4 + 3.7)
+}
+
+/// A light that travels along stroke `i`; 1 when pulses are off.
+fn glint(p: Shape, i: u64, t: f32) -> f32 {
+    if p.pulse == 0.0 { return 1.0 }
+    let q = (fract(t - i.to_f32() * 0.618034 - p.evolve * 0.5 - p.turn() * whole(p.span * 0.5)) - 0.5) / 0.09
+    let v = 1.0 - 0.9 * p.pulse + 2.4 * p.pulse * std.f32.exp(-0.5 * q * q)
+    if v > 0.0 { v } else { 0.0 }
+}
+
+/// Fades a stroke in and out: 0 at both ends, 1 through the middle.
+fn taper(t: f32) -> f32 {
+    let s = std.f32.sin(t * 3.1415927)
+    std.f32.sqrt(if s > 0.0 { s } else { 0.0 })
+}
+
+fn flow(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill) {
+    let scale = p.freq / 1080.0 * 0.55
+    let turns = rng.span(0.55, 0.95) * p.warp
+    let lean = rng.next() * TAU
+    for i in 0..count_of(p.flows, 200000.0) {
+        let x = rng.span(-0.06, 1.06) * p.w
+        let y = rng.span(-0.06, 1.06) * p.h
+        let c0 = rng.next()
+        let c1 = std.f32.clamp(c0 + rng.span(-0.5, 0.5), 0.0, 1.0)
+        let alpha = rng.span(0.35, 1.0)
+        let r = rng.next()
+        let half = p.width * 0.5 * (1.0 + p.spread * (2.4 * r * r * r - 0.6))
+        let steps = count_of(p.length * rng.span(0.5, 1.4), 20000.0) + 2
+        for s in 0..=steps {
+            let t = s.to_f32() / steps.to_f32()
+            let k = taper(t)
+            put(mut pts, mut at, x, y, half * k, alpha * k * glint(p, i, t), c0 + (c1 - c0) * t, 1.0)
+            let (sin, cos) = std.f32.sin_cos(lean + field(p, n, x * scale, y * scale) * TAU * turns)
+            x += cos * 5.0
+            y += sin * 5.0
+            if x < -MARGIN || y < -MARGIN || x > p.w + MARGIN || y > p.h + MARGIN { break }
+        }
+        lift(mut pts, at)
+    }
+}
+
+/// Sheets of fine threads: neighbours read neighbouring slices of the same noise.
+fn silk(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill) {
+    let sheets: u64 = 3 + (rng.next() * 3.0).to_u64()
+    let threads = count_of(p.flows / sheets.to_f32(), 100000.0) + 1
+    let (sin, cos) = std.f32.sin_cos(rng.span(-0.6, 0.6))
+    let reach = std.f32.sqrt(p.w * p.w + p.h * p.h)
+    let steps = count_of(p.length * 0.6, 4000.0) + 24
+    for sheet in 0..sheets {
+        let lane = (sheet.to_f32() + 0.5) / sheets.to_f32() - 0.5 + rng.span(-0.12, 0.12)
+        let amp = rng.span(0.20, 0.42) * p.h * p.warp
+        let c0 = rng.next()
+        let drift = rng.span(0.25, 0.6) * (if rng.next() < 0.5 { -1.0 } else { 1.0 })
+        let z0 = rng.next() * 40.0
+        let alpha = rng.span(0.35, 0.75)
+        for j in 0..threads {
+            let v = (j.to_f32() + 0.5) / threads.to_f32() - 0.5
+            let color = std.f32.clamp(c0 + drift * v + rng.span(-0.05, 0.05), 0.0, 1.0)
+            let own = alpha * rng.span(0.4, 1.0)
+            for s in 0..=steps {
+                let t = s.to_f32() / steps.to_f32()
+                let u = t * p.freq * 0.55
+                let bend = drifting(p, n, u, z0 + v * p.spread * 1.1, p.evolve)
+                let pinch = 0.15 + 0.85 * std.f32.abs(drifting(p, n, u * 0.6 + 9.0, z0, p.evolve * 0.7))
+                let a = (t - 0.5) * reach * 1.15
+                let b = lane * p.h + bend * amp + v * p.spread * 0.45 * p.h * pinch
+                let x = p.w * 0.5 + a * cos - b * sin
+                let y = p.h * 0.5 + a * sin + b * cos
+                put(mut pts, mut at, x, y, p.width * 0.5, own * (0.35 + 0.65 * taper(t)) * glint(p, j / 9 + sheet * 7, t + v * 0.4), color, 1.0)
+            }
+            lift(mut pts, at)
+        }
+    }
+}
+
+fn orbits(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill, mut dots: [f32], mut dat: Fill) {
+    let cx = p.w * rng.span(0.3, 0.7)
+    let cy = p.h * rng.span(0.3, 0.7)
+    let squash = rng.span(0.55, 1.0)
+    let (sin, cos) = std.f32.sin_cos(rng.next() * TAU)
+    let far = std.f32.sqrt(p.w * p.w + p.h * p.h) * 0.75 / squash
+    let rings = count_of(p.flows * 0.4, 20000.0) + 1
+    for i in 0..rings {
+        let t0 = rng.next()
+        let r = far * (0.04 + 0.96 * t0)
+        let arc = std.f32.clamp(rng.span(0.15, 1.0) * p.length / 240.0, 0.02, 1.0) * TAU
+        let begin = rng.next() * TAU
+        let speed = rng.span(-1.0, 1.0)
+        let start = begin + p.evolve * speed + TAU * p.turn() * (if speed < 0.0 { -1.0 } else { 1.0 }) * (if speed.abs() > 0.8 { 2.0 } else { 1.0 })
+        let q = rng.next()
+        let half = p.width * 0.5 * (1.0 + p.spread * (3.0 * q * q * q - 0.5))
+        let color = std.f32.clamp(t0 + rng.span(-0.25, 0.25), 0.0, 1.0)
+        let alpha = rng.span(0.3, 1.0)
+        let lane = rng.next() * 50.0
+        let steps = count_of(r * arc / 7.0, 4000.0) + 12
+        let bead = rng.next()
+        for s in 0..=steps {
+            let t = s.to_f32() / steps.to_f32()
+            let (sa, ca) = std.f32.sin_cos(start + arc * t)
+            let wob = drifting(p, n, ca * p.freq * 0.5 + 7.0, sa * p.freq * 0.5, lane * 0.05 + p.evolve)
+            let rr = r * (1.0 + wob * 0.12 * p.warp)
+            let ex = ca * rr
+            let ey = sa * rr * squash
+            let x = cx + ex * cos - ey * sin
+            let y = cy + ex * sin + ey * cos
+            let k = std.f32.sqrt(t)
+            put(mut pts, mut at, x, y, half * (0.3 + 0.7 * k), alpha * k * glint(p, i, t), color, 1.0)
+            if s == steps && bead < 0.35 {
+                put(mut dots, mut dat, x, y, half * 2.2 + 1.5, alpha, 1.0, 0.25)
+            }
+        }
+        lift(mut pts, at)
+    }
+}
+
+fn beams(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill) {
+    let (sin, cos) = std.f32.sin_cos(rng.span(-1.2, 1.2))
+    let reach = std.f32.sqrt(p.w * p.w + p.h * p.h)
+    for i in 0..count_of(p.flows, 50000.0) {
+        let lane = rng.span(-0.55, 0.55)
+        let q = rng.next()
+        let half = p.width * 0.5 * (1.0 + p.spread * (9.0 * q * q * q * q - 0.5))
+        let color = std.f32.clamp(lane + 0.5 + rng.span(-0.3, 0.3), 0.0, 1.0)
+        let alpha = rng.span(0.25, 1.0) / (1.0 + half * 0.06)
+        let size = std.f32.clamp(p.length / 240.0 * rng.span(0.25, 1.1), 0.02, 3.0)
+        let mid = rng.span(-0.6, 0.6)
+        let pace = rng.span(-0.12, 0.12)
+        let slide = p.evolve * pace + 2.5 * pace * std.f32.sin(TAU * p.turn())
+        let steps: u64 = 72
+        for s in 0..=steps {
+            let t = s.to_f32() / steps.to_f32()
+            let a = (mid + slide + (t - 0.5) * size) * reach
+            let wave = drifting(p, n, a / 1080.0 * p.freq * 0.4, lane * 2.0, p.evolve)
+            let b = lane * reach + wave * 130.0 * p.warp
+            let k = taper(t)
+            put(mut pts, mut at, p.w * 0.5 + a * cos - b * sin, p.h * 0.5 + a * sin + b * cos, half, alpha * k * k * glint(p, i, t), color, 1.0)
+        }
+        lift(mut pts, at)
+    }
+}
+
+fn rain(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill, mut dots: [f32], mut dat: Fill) {
+    let tilt = rng.span(-0.12, 0.12)
+    for _i in 0..count_of(p.flows, 100000.0) {
+        let depth = rng.next()
+        let near = 0.35 + 0.65 * depth * depth
+        let x0 = rng.span(-0.05, 1.05) * p.w
+        let tail = p.length * rng.span(1.0, 3.2) * near
+        let lap = p.h + tail
+        let laps = whole(p.span * 520.0 * near / lap)
+        let drop = (rng.next() + laps * p.turn()) * lap + p.evolve * 260.0 * near
+        let head = drop - std.f32.floor(drop / lap) * lap
+        let half = p.width * 0.5 * (1.0 + p.spread * (near * 1.6 - 0.8))
+        let color = rng.next()
+        let alpha = rng.span(0.4, 1.0) * near
+        let steps: u64 = 28
+        for s in 0..=steps {
+            let t = s.to_f32() / steps.to_f32()
+            let y = head - tail * (1.0 - t)
+            let sway = n.perlin2(x0 / 1080.0 * p.freq, y / 1080.0 * p.freq * 0.5).value * 26.0 * p.warp
+            put(mut pts, mut at, x0 + sway + tilt * (y - p.h * 0.5), y, half * (0.25 + 0.75 * t), alpha * t * t, color, 1.0)
+            if s == steps {
+                put(mut dots, mut dat, x0 + sway + tilt * (y - p.h * 0.5), y, half * 1.9 + 0.6, alpha, 1.0, 0.45)
+            }
+        }
+        lift(mut pts, at)
+    }
+    for _i in 0..count_of(p.flows * 1.5, 100000.0) {
+        put(mut dots, mut dat, rng.next() * p.w, rng.next() * p.h, rng.span(0.6, 2.2), rng.span(0.1, 0.55), rng.next(), 0.7)
+    }
+}
+
+/// Draws one style into the buffers. `counts` receives the number of points, dots and glyphs.
+/// The first and last points are padding: the GPU reads each segment's neighbours too.
+pub fn trace(style: u32, seed: u32, p: Shape, mut pts: [f32], mut dots: [f32], mut glyphs: [f32], mut counts: [u32]) {
+    let rng = Rng { state: seed }
+    let n = noise.Noise { seed: seed ^ 0x5bd1_e995 }
+    let at = Fill {}
+    let dat = Fill {}
+    let gat = Fill {}
+    put(mut pts, mut at, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    match style {
+        0 => flow(p, mut rng, n, mut pts, mut at),
+        1 => silk(p, mut rng, n, mut pts, mut at),
+        2 => orbits(p, mut rng, n, mut pts, mut at, mut dots, mut dat),
+        3 => beams(p, mut rng, n, mut pts, mut at),
+        4 => rain(p, mut rng, n, mut pts, mut at, mut dots, mut dat),
+        5 => matrix(p, mut rng, n, mut pts, mut at, mut dots, mut dat, mut glyphs, mut gat),
+        _ => (),
+    }
+    put(mut pts, mut at, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    counts[0] = at.n.to_u32()
+    counts[1] = dat.n.to_u32()
+    counts[2] = gat.n.to_u32()
+}

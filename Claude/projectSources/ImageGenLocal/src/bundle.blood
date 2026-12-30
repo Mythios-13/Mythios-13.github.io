@@ -1,0 +1,33 @@
+/// `blood run`: puts the page, its styles, scripts, shaders and the engine into one HTML file.
+namespace lumen.bundle
+
+fn part(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text("web/$name")?
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let wasm = std.enc.base64_str(std.sys.Fs.read("build/lumen.wasm")?, .Standard)
+        // Link previews need full addresses, so the picture is named only when the site is known.
+        let site = std.sys.Env.var("SITE_URL") ?? ""
+        let base = if site.ends_with("/") { site[0..site.len() - 1].clone() } else { site.clone() }
+        let share = if base.is_empty() { "" } else {
+            "<meta property=\"og:url\" content=\"${base}/\">\n<meta property=\"og:image\" content=\"${base}/share.jpg\">\n<link rel=\"canonical\" href=\"${base}/\">"
+        }
+        let page = part("index.html")?
+            .replace("/*__CSS__*/", part("style.css")?)
+            .replace("/*__SHADERS__*/", part("shaders.js")?)
+            .replace("/*__TAPE__*/", part("tape.js")?)
+            .replace("/*__OUTRUN__*/", part("outrun.js")?)
+            .replace("/*__MEDIA__*/", part("media.js")?)
+            .replace("/*__ENGINE__*/", part("engine.js")?)
+            .replace("/*__CUSTOM__*/", part("custom.js")?)
+            .replace("/*__MOTION__*/", part("motion.js")?)
+            .replace("/*__APP__*/", part("app.js")?)
+            .replace("/*__LICENSE__*/", part("blood-license.txt")?)
+            .replace("<!--__SHARE__-->", share)
+            .replace("__WASM__", wasm)
+        std.sys.write_text("dist/index.html", page)?
+        std.sys.Stdio.write_out("dist/index.html: ${page.len() / 1024} KB\n")?
+    }
+}

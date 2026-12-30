@@ -1,0 +1,49 @@
+/// Gradient noise whose depth axis closes into a loop.
+namespace lumen
+
+const S2: f32 = 0.70710678
+const EDGE_X: [f32; 12] = [S2, -S2, S2, -S2, S2, -S2, S2, -S2, 0.0, 0.0, 0.0, 0.0]
+const EDGE_Y: [f32; 12] = [S2, S2, -S2, -S2, 0.0, 0.0, 0.0, 0.0, S2, -S2, S2, -S2]
+const EDGE_Z: [f32; 12] = [0.0, 0.0, 0.0, 0.0, S2, S2, -S2, -S2, S2, S2, -S2, -S2]
+
+@inline
+fn corner(n: noise.Noise, ix: i32, iy: i32, iz: i32, x: f32, y: f32, z: f32) -> f32 {
+    let h = n.hash(ix, iy, iz, 0)
+    let k = (((h >> 2) % 3) * 4 + (h & 3)).to_u64()
+    EDGE_X[k] * x + EDGE_Y[k] * y + EDGE_Z[k] * z
+}
+
+@inline
+fn fade(t: f32) -> f32 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+
+@inline
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+@inline
+fn slab(n: noise.Noise, ix: i32, iy: i32, iz: i32, x: f32, y: f32, z: f32) -> f32 {
+    let u = fade(x)
+    mix(
+        mix(corner(n, ix, iy, iz, x, y, z), corner(n, ix + 1, iy, iz, x - 1.0, y, z), u),
+        mix(corner(n, ix, iy + 1, iz, x, y - 1.0, z), corner(n, ix + 1, iy + 1, iz, x - 1.0, y - 1.0, z), u),
+        fade(y),
+    )
+}
+
+/// `noise.perlin3(x, y, z + drift)`, except that the lattice repeats `period` cells after the one
+/// `z` starts in. So `drift = 0` is the ordinary noise and `drift = period` is the same again.
+pub fn looped(n: noise.Noise, x: f32, y: f32, z: f32, drift: f32, period: i32) -> f32 {
+    let fx = std.f32.floor(x)
+    let fy = std.f32.floor(y)
+    let base = std.f32.floor(z)
+    let depth = z - base + drift
+    let cell = std.f32.floor(depth)
+    let ix = fx.to_i32()
+    let iy = fy.to_i32()
+    let k = cell.to_i32()
+    let near = base.to_i32() + k % period
+    let far = base.to_i32() + (k + 1) % period
+    let dz = depth - cell
+    let a = slab(n, ix, iy, near, x - fx, y - fy, dz)
+    let b = slab(n, ix, iy, far, x - fx, y - fy, dz - 1.0)
+    mix(a, b, fade(dz)) * 1.15470054
+}

@@ -1,0 +1,123 @@
+namespace lumen
+
+fn shape(flows: f32) -> Shape {
+    Shape { w: 1920.0, h: 1080.0, flows, freq: 2.0, length: 200.0, width: 2.0, warp: 1.0, spread: 1.0, evolve: 0.0 }
+}
+
+test "rng matches the reference mulberry32" {
+    let r = Rng { state: 42 }
+    assert (r.next() * 16777216.0).to_u32() == 10084847
+    assert (r.next() * 16777216.0).to_u32() == 7521067
+    assert (r.next() * 16777216.0).to_u32() == 14302002
+}
+
+test "seeds that look alike are unrelated" {
+    assert seed_of("a1") != seed_of("a2")
+    assert seed_of("a1") == seed_of("a1")
+}
+
+test "the gradient passes through its colours" {
+    let colors: [u8; 9] = [255, 0, 0, 0, 255, 0, 0, 0, 255]
+    let out: Vec<f32> = Vec.filled(20, 0.0)
+    gradient(colors, mut out)
+    assert byte_of(out[0]) >= 254 && byte_of(out[1]) <= 1
+    assert byte_of(out[9]) >= 254 && byte_of(out[8]) <= 1
+    assert byte_of(out[18]) >= 254 && byte_of(out[16]) <= 1
+}
+
+test "random palettes run from dark to light" (seed: u64) {
+    let out: Vec<u8> = Vec.filled(24, 0)
+    random_palette(seed.to_u32(), mut out)
+    assert lab_at(out, 0).l + 0.2 < lab_at(out, 7).l
+}
+
+struct Drawn { pts: Vec<f32>, glyphs: Vec<f32>, counts: Vec<u32> }
+
+fn drawn(style: u64, seed: u64, p: Shape) -> Drawn {
+    let d = Drawn { pts: Vec.filled(600000, 0.0), glyphs: Vec.filled(200000, 0.0), counts: Vec.filled(3, 0) }
+    let dots: Vec<f32> = Vec.filled(60000, 0.0)
+    trace(style.to_u32(), seed.to_u32(), p, mut d.pts, mut dots, mut d.glyphs, mut d.counts)
+    d
+}
+
+fn moving(drift: f32) -> Shape { Shape { drift, span: 4.0, pulse: 0.5, bursts: 5.0, evolve: 0.3, ..shape(40.0) } }
+
+/// The largest difference between two pictures; -1 if they do not have the same parts.
+fn gap(a: Drawn, b: Drawn) -> f32 {
+    if a.counts[0] != b.counts[0] || a.counts[2] != b.counts[2] { return -1.0 }
+    let worst: f32 = 0.0
+    for i in 0..a.counts[0].to_u64() * 6 { worst = std.f32.max(worst, (a.pts[i] - b.pts[i]).abs()) }
+    for i in 0..a.counts[2].to_u64() * 8 { worst = std.f32.max(worst, (a.glyphs[i] - b.glyphs[i]).abs()) }
+    worst
+}
+
+test "every style is finite, linked and repeatable" (seed: u64) {
+    for style in 0..6u64 {
+        let a = drawn(style, seed, moving(1.3))
+        assert gap(a, drawn(style, seed, moving(1.3))) == 0.0
+        let used = a.counts[0].to_u64()
+        assert used > 100 && used < 100000
+        assert a.pts[(used - 1) * 6 + 5] == 0.0 && a.pts[(used - 2) * 6 + 5] == 0.0
+        for i in 0..used * 6 { assert std.f32.is_finite(a.pts[i]) }
+        for i in 0..a.counts[2].to_u64() * 8 { assert std.f32.is_finite(a.glyphs[i]) }
+    }
+}
+
+test "looping noise starts as the still noise and comes back to it" (seed: u64) {
+    let n = noise.Noise { seed: seed.to_u32() }
+    let rng = Rng { state: seed.to_u32() }
+    for _i in 0..500 {
+        let x = rng.span(-9.0, 9.0)
+        let y = rng.span(-9.0, 9.0)
+        let z = rng.span(-5.0, 5.0)
+        let still = n.perlin3(x, y, z).value
+        assert (looped(n, x, y, z, 0.0, 3) - still).abs() < 0.0001
+        assert (looped(n, x, y, z, 3.0, 3) - still).abs() < 0.0001
+        assert (looped(n, x, y, z, 2.9999, 3) - still).abs() < 0.01
+    }
+}
+
+test "an animation starts on the still picture" (seed: u64) {
+    for style in 1..6u64 {
+        let still = drawn(style, seed, Shape { span: 0.0, ..moving(0.0) })
+        let first = gap(still, drawn(style, seed, moving(0.0)))
+        assert first >= 0.0 && first < 0.05
+    }
+}
+
+test "a full buffer stops the trace instead of trapping" {
+    let pts: Vec<f32> = Vec.filled(600, 0.0)
+    let dots: Vec<f32> = Vec.filled(6, 0.0)
+    let glyphs: Vec<f32> = Vec.filled(8, 0.0)
+    let counts: Vec<u32> = Vec.filled(3, 0)
+    trace(0, 7, shape(500.0), mut pts, mut dots, mut glyphs, mut counts)
+    assert counts[0] == 100
+    trace(5, 7, moving(1.0), mut pts, mut dots, mut glyphs, mut counts)
+    assert counts[2] == 1
+}
+
+test "the mp4 index points at every chunk" {
+    let sizes: Vec<u32> = Vec.filled(70, 10)
+    let keys: Vec<u8> = Vec.filled(70, 0)
+    keys[0] = 1
+    let times: Vec<u32> = [i.to_u32() for i in 0..70u64]
+    let info: [u32; 9] = [1920, 1080, 30000, 1000, 0, 1, 1, 1, 0]
+    let codec: [u8; 4] = [1, 100, 0, 40]
+    let out: Vec<u8> = Vec.filled(4000, 0)
+    let n = mp4_head(info, sizes, keys, times, codec, mut out)
+    assert n > 500 && out[n - 4] == 'm' && out[n - 1] == 't'
+    assert out[n - 5].to_u64() + out[n - 6].to_u64() * 256 == 708
+    let small: Vec<u8> = Vec.filled(100, 0)
+    assert mp4_head(info, sizes, keys, times, codec, mut small) == 0
+}
+
+test "png rows decode back to the picture, top row first" {
+    // 2 x 2, bottom-up: the first bytes are the bottom row.
+    let rgba: [u8; 16] = [9, 8, 7, 255, 6, 5, 4, 128, 10, 20, 30, 255, 40, 50, 60, 0]
+    let out: Vec<u8> = Vec.filled(18, 0)
+    assert png_rows(rgba, 2, 2, 4, mut out) == 18
+    assert out[0] == 1 && out[1] == 10 && out[5] == 30 && out[8] == 1
+    let left = if out[9] == 2 { 10u8.wrapping_add(out[10]) } else { out[10] }
+    assert left == 9
+    assert std.hash.crc32("123456789") == 3421780262
+}

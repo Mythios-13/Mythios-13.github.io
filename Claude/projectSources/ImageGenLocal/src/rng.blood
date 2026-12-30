@@ -1,0 +1,28 @@
+/// Seeded random numbers. The same seed always gives the same picture.
+namespace lumen
+
+@derive(Copy)
+pub struct Rng { state: u32 }
+
+/// FNV-1a over the seed text, with a final avalanche so "a1" and "a2" are unrelated.
+@overflow(wrap)
+pub fn seed_of(text: [u8]) -> u32 {
+    let h: u32 = 2166136261
+    for i in 0..text.len() { h = (h ^ text[i].to_u32()) * 16777619 }
+    h = (h ^ (h >> 16)) * 0x85eb_ca6b
+    h = (h ^ (h >> 13)) * 0xc2b2_ae35
+    h ^ (h >> 16)
+}
+
+/// mulberry32: uniform in `[0, 1)`.
+@overflow(wrap)
+pub fn Rng.next(mut r: Rng) -> f32 {
+    r.state += 0x6d2b_79f5
+    let a = r.state
+    let t = (a ^ (a >> 15)) * (a | 1)
+    t = (t + (t ^ (t >> 7)) * (t | 61)) ^ t
+    ((t ^ (t >> 14)) >> 8).to_f32() / 16777216.0
+}
+
+/// Uniform in `[lo, hi)`.
+pub fn Rng.span(mut r: Rng, lo: f32, hi: f32) -> f32 { lo + r.next() * (hi - lo) }

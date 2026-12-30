@@ -1,0 +1,37 @@
+/// PNG row filters. The page adds zlib and the chunks around them.
+namespace lumen
+
+fn distance(d: u8) -> u64 { (if d < 128 { d } else { 0u8.wrapping_sub(d) }).to_u64() }
+
+/// Turns bottom-up RGBA rows (as WebGL reads them) into filtered PNG scanlines with `ch` channels
+/// (3 drops alpha). Each row takes the filter, Sub or Up, that leaves the smallest residue.
+pub fn png_rows(rgba: [u8], w: u64, h: u64, ch: u64, mut out: [u8]) -> u64 {
+    let line = w * ch + 1
+    if rgba.len() < w * h * 4 || out.len() < line * h || ch < 3 || ch > 4 { return 0 }
+    for y in 0..h {
+        let src = (h - 1 - y) * w * 4
+        let sub: u64 = 0
+        let up: u64 = 0
+        // Every fourth pixel is enough to choose a filter.
+        let x: u64 = 1
+        while x < w {
+            for c in 0..3u64 {
+                let v = rgba[src + x * 4 + c]
+                sub += distance(v.wrapping_sub(rgba[src + x * 4 - 4 + c]))
+                up += distance(if y > 0 { v.wrapping_sub(rgba[src + (w + x) * 4 + c]) } else { v })
+            }
+            x += 4
+        }
+        let dst = y * line
+        let use_up = y > 0 && up < sub
+        out[dst] = if use_up { 2 } else { 1 }
+        for x in 0..w {
+            for c in 0..ch {
+                let v = rgba[src + x * 4 + c]
+                let prev: u8 = if use_up { rgba[src + (w + x) * 4 + c] } else if x > 0 { rgba[src + x * 4 - 4 + c] } else { 0 }
+                out[dst + 1 + x * ch + c] = v.wrapping_sub(prev)
+            }
+        }
+    }
+    line * h
+}

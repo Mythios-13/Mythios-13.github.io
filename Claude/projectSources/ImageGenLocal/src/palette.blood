@@ -1,0 +1,119 @@
+/// Colour: OKLab gradients and random harmonies.
+namespace lumen
+
+@derive(Copy)
+pub struct Rgb { r: f32, g: f32, b: f32 }
+
+@derive(Copy)
+pub struct Lab { l: f32, a: f32, b: f32 }
+
+pub fn to_linear(v: f32) -> f32 {
+    if v <= 0.04045 { v / 12.92 } else { std.f32.pow((v + 0.055) / 1.055, 2.4) }
+}
+
+pub fn to_srgb(v: f32) -> f32 {
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * std.f32.pow(v, 1.0 / 2.4) - 0.055 }
+}
+
+pub fn to_lab(c: Rgb) -> Lab {
+    let l = std.f32.cbrt(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b)
+    let m = std.f32.cbrt(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b)
+    let s = std.f32.cbrt(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b)
+    Lab {
+        l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+        a: 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        b: 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    }
+}
+
+pub fn from_lab(c: Lab) -> Rgb {
+    let l = c.l + 0.3963377774 * c.a + 0.2158037573 * c.b
+    let m = c.l - 0.1055613458 * c.a - 0.0638541728 * c.b
+    let s = c.l - 0.0894841775 * c.a - 1.2914855480 * c.b
+    let l3 = l * l * l
+    let m3 = m * m * m
+    let s3 = s * s * s
+    Rgb {
+        r: 4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3
+        g: -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3
+        b: -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3
+    }
+}
+
+pub fn in_gamut(c: Rgb) -> bool {
+    let lo: f32 = -0.0005
+    let hi: f32 = 1.0005
+    c.r >= lo && c.g >= lo && c.b >= lo && c.r <= hi && c.g <= hi && c.b <= hi
+}
+
+/// An OKLCH colour as linear RGB, losing chroma (never hue or lightness) until sRGB can show it.
+pub fn from_lch(l: f32, chroma: f32, hue: f32) -> Rgb {
+    let (sin, cos) = std.f32.sin_cos(hue * 6.2831853)
+    let c = chroma
+    for _i in 0..24 {
+        let rgb = from_lab(Lab { l, a: c * cos, b: c * sin })
+        if in_gamut(rgb) { return rgb }
+        c *= 0.9
+    }
+    from_lab(Lab { l, a: 0.0, b: 0.0 })
+}
+
+pub fn byte_of(v: f32) -> u8 { (to_srgb(std.f32.clamp(v, 0.0, 1.0)) * 255.0 + 0.5).to_u8() }
+
+/// Fills `out` (RGB bytes) with a random harmony, ordered from dark to light.
+pub fn random_palette(seed: u32, mut out: [u8]) {
+    let n = out.len() / 3
+    if n == 0 { return }
+    let rng = Rng { state: seed }
+    let hue = rng.next()
+    let scheme = (rng.next() * 6.0).to_u64()
+    let chroma = rng.span(0.11, 0.25)
+    let dark = rng.span(0.20, 0.42)
+    let light = rng.span(0.78, 0.96)
+    let arc = rng.span(0.10, 0.30) * (if rng.next() < 0.5 { -1.0 } else { 1.0 })
+    for i in 0..n {
+        let t = if n > 1 { i.to_f32() / (n - 1).to_f32() } else { 0.5 }
+        let turn: f32 = match scheme {
+            0 => arc * t,
+            1 => if i % 2 == 0 { arc * 0.3 * t } else { 0.5 + arc * 0.3 * t },
+            2 => (i % 3).to_f32() / 3.0,
+            3 => if t < 0.6 { arc * t } else { 0.42 + arc * t },
+            4 => arc * 0.15 * t,
+            _ => 0.75 * t,
+        }
+        let l = dark + (light - dark) * t + rng.span(-0.03, 0.03)
+        let bell = 0.55 + 0.45 * std.f32.sin(t * 3.1415927)
+        let c = from_lch(l, chroma * bell * rng.span(0.85, 1.15), hue + turn + rng.span(-0.02, 0.02))
+        out[i * 3] = byte_of(c.r)
+        out[i * 3 + 1] = byte_of(c.g)
+        out[i * 3 + 2] = byte_of(c.b)
+    }
+}
+
+pub fn lab_at(colors: [u8], i: u64) -> Lab {
+    to_lab(Rgb {
+        r: to_linear(colors[i * 3].to_f32() / 255.0)
+        g: to_linear(colors[i * 3 + 1].to_f32() / 255.0)
+        b: to_linear(colors[i * 3 + 2].to_f32() / 255.0)
+    })
+}
+
+/// Bakes RGB bytes into a perceptually even gradient: linear-light RGBA floats.
+pub fn gradient(colors: [u8], mut out: [f32]) {
+    let n = colors.len() / 3
+    let size = out.len() / 4
+    if n == 0 || size < 2 { return }
+    for i in 0..size {
+        let at = i.to_f32() / (size - 1).to_f32() * (n - 1).to_f32()
+        let k = at.to_u64()
+        let j = if k + 1 < n { k + 1 } else { k }
+        let t = at - k.to_f32()
+        let a = lab_at(colors, k)
+        let b = lab_at(colors, j)
+        let c = from_lab(Lab { l: a.l + (b.l - a.l) * t, a: a.a + (b.a - a.a) * t, b: a.b + (b.b - a.b) * t })
+        out[i * 4] = std.f32.clamp(c.r, 0.0, 1.0)
+        out[i * 4 + 1] = std.f32.clamp(c.g, 0.0, 1.0)
+        out[i * 4 + 2] = std.f32.clamp(c.b, 0.0, 1.0)
+        out[i * 4 + 3] = 1.0
+    }
+}

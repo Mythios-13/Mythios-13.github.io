@@ -1,0 +1,165 @@
+/// The index of an MP4 file with one silent video track. It goes before the frames, so a page can
+/// start playing the film while it downloads.
+namespace lumen
+
+fn be16(mut b: Vec<u8>, v: u32) {
+    b.push(((v >> 8) & 255).to_u8())
+    b.push((v & 255).to_u8())
+}
+
+fn be32(mut b: Vec<u8>, v: u32) {
+    be16(mut b, v >> 16)
+    be16(mut b, v & 0xffff)
+}
+
+fn many(mut b: Vec<u8>, values: [u32]) { for v in values { be32(mut b, v) } }
+
+fn letters(mut b: Vec<u8>, text: str) { for i in 0..text.len() { b.push(text.byte(i)) } }
+
+fn set32(mut b: Vec<u8>, at: u64, v: u32) {
+    for i in 0..4u64 { b[at + i] = ((v >> (24 - 8 * i.to_u32())) & 255).to_u8() }
+}
+
+/// Starts a box; `shut` writes its size.
+fn open(mut b: Vec<u8>, name: str) -> u64 {
+    let at = b.len()
+    be32(mut b, 0)
+    letters(mut b, name)
+    at
+}
+
+fn shut(mut b: Vec<u8>, at: u64) { set32(mut b, at, (b.len() - at).to_u32()) }
+
+/// Frames per chunk.
+const CHUNK: u64 = 30
+
+/// `info`: width, height, ticks per second, ticks per frame, codec (0 H.264, 1 VP9), then the
+/// colour primaries, transfer, matrix and full-range flag. `sizes`, `keys` and `times` hold one
+/// entry per frame in file order: bytes, 1 for a key frame, and position on screen in frames.
+/// `codec` is the body of the codec's own box. Answers the length, or 0 if `out` is too small.
+pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], mut out: [u8]) -> u64 {
+    let n = sizes.len()
+    if info.len() < 9 || n == 0 || keys.len() != n || times.len() != n { return 0 }
+    let count = n.to_u32()
+    let length = count * info[3]
+    let b: Vec<u8> = []
+
+    let ftyp = open(mut b, "ftypisom")
+    be32(mut b, 512)
+    letters(mut b, "isomiso2avc1mp41")
+    shut(mut b, ftyp)
+
+    let moov = open(mut b, "moov")
+    let mvhd = open(mut b, "mvhd")
+    many(mut b, [0, 0, 0, info[2], length, 0x10000, 0x1000000, 0, 0])
+    many(mut b, [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000])
+    many(mut b, [0, 0, 0, 0, 0, 0, 2])
+    shut(mut b, mvhd)
+    let trak = open(mut b, "trak")
+    let tkhd = open(mut b, "tkhd")
+    many(mut b, [3, 0, 0, 1, 0, length, 0, 0, 0, 0])
+    many(mut b, [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000])
+    many(mut b, [info[0] << 16, info[1] << 16])
+    shut(mut b, tkhd)
+    let mdia = open(mut b, "mdia")
+    let mdhd = open(mut b, "mdhd")
+    many(mut b, [0, 0, 0, info[2], length, 0x55c40000])
+    shut(mut b, mdhd)
+    let hdlr = open(mut b, "hdlr")
+    many(mut b, [0, 0, 0x76696465, 0, 0, 0])
+    b.push(0)
+    shut(mut b, hdlr)
+    let minf = open(mut b, "minf")
+    let vmhd = open(mut b, "vmhd")
+    many(mut b, [1, 0, 0])
+    shut(mut b, vmhd)
+    let dinf = open(mut b, "dinf")
+    let dref = open(mut b, "dref")
+    many(mut b, [0, 1])
+    let url = open(mut b, "url ")
+    be32(mut b, 1)
+    shut(mut b, url)
+    shut(mut b, dref)
+    shut(mut b, dinf)
+
+    let stbl = open(mut b, "stbl")
+    let stsd = open(mut b, "stsd")
+    many(mut b, [0, 1])
+    let entry = open(mut b, if info[4] == 1 { "vp09" } else { "avc1" })
+    many(mut b, [0, 1, 0, 0, 0, 0])
+    be16(mut b, info[0])
+    be16(mut b, info[1])
+    many(mut b, [0x480000, 0x480000, 0])
+    be16(mut b, 1)
+    many(mut b, [0, 0, 0, 0, 0, 0, 0, 0])
+    many(mut b, [0x0018ffff])
+    let setup = open(mut b, if info[4] == 1 { "vpcC" } else { "avcC" })
+    for v in codec { b.push(v) }
+    shut(mut b, setup)
+    let colr = open(mut b, "colrnclx")
+    be16(mut b, info[5])
+    be16(mut b, info[6])
+    be16(mut b, info[7])
+    b.push(if info[8] == 1 { 128 } else { 0 })
+    shut(mut b, colr)
+    shut(mut b, entry)
+    shut(mut b, stsd)
+
+    let stts = open(mut b, "stts")
+    many(mut b, [0, 1, count, info[3]])
+    shut(mut b, stts)
+    let moved = false
+    for i in 0..n { if times[i] != i.to_u32() { moved = true } }
+    if moved {
+        // Version 1 offsets are signed: a frame may be shown before its place in the file.
+        let ctts = open(mut b, "ctts")
+        many(mut b, [0x1000000, count])
+        for i in 0..n {
+            let late = (times[i].to_i64() - i.to_i64()) * info[3].to_i64()
+            many(mut b, [1, (late & 0xffff_ffff).to_u32()])
+        }
+        shut(mut b, ctts)
+    }
+    let stss = open(mut b, "stss")
+    let total: u32 = 0
+    for k in keys { if k == 1 { total += 1 } }
+    many(mut b, [0, total])
+    for i in 0..n { if keys[i] == 1 { be32(mut b, i.to_u32() + 1) } }
+    shut(mut b, stss)
+
+    let full = n / CHUNK
+    let rest = n % CHUNK
+    let stsc = open(mut b, "stsc")
+    many(mut b, [0, (if full > 0 { 1u32 } else { 0u32 }) + (if rest > 0 { 1u32 } else { 0u32 })])
+    if full > 0 { many(mut b, [1, CHUNK.to_u32(), 1]) }
+    if rest > 0 { many(mut b, [full.to_u32() + 1, rest.to_u32(), 1]) }
+    shut(mut b, stsc)
+    let stsz = open(mut b, "stsz")
+    many(mut b, [0, 0, count])
+    many(mut b, sizes)
+    shut(mut b, stsz)
+    let chunks = full + (if rest > 0 { 1u64 } else { 0u64 })
+    let stco = open(mut b, "stco")
+    many(mut b, [0, chunks.to_u32()])
+    let slots = b.len()
+    for _i in 0..chunks { be32(mut b, 0) }
+    shut(mut b, stco)
+    shut(mut b, stbl)
+    shut(mut b, minf)
+    shut(mut b, mdia)
+    shut(mut b, trak)
+    shut(mut b, moov)
+
+    let data: u64 = 8
+    for s in sizes { data += s.to_u64() }
+    let _ = open(mut b, "mdat")
+    if b.len() + data > 0xffff_ffff || b.len() > out.len() { return 0 }
+    set32(mut b, b.len() - 8, data.to_u32())
+    let place = b.len()
+    for i in 0..n {
+        if i % CHUNK == 0 { set32(mut b, slots + i / CHUNK * 4, place.to_u32()) }
+        place += sizes[i].to_u64()
+    }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len()
+}

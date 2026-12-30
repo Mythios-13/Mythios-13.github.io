@@ -1,0 +1,147 @@
+/// Falling code, with explosions that scatter it.
+///
+/// A glyph is 8 floats: x, y, size, angle, opacity, colour, character number, spare.
+/// Colour is a palette position, or `WHITE`.
+namespace lumen
+
+const WHITE: f32 = -16777216.0
+
+/// One explosion: where it is, how far it reaches, and its age from 0 to 1.
+@derive(Copy)
+struct Blast { x: f32, y: f32, reach: f32, age: f32, id: i32 }
+
+/// A repeatable random number for things that must not disturb the main sequence.
+@inline
+fn dice(n: noise.Noise, a: i32, b: i32, salt: i32) -> f32 { (n.hash(a, b, salt, 77) >> 8).to_f32() / 16777216.0 }
+
+@inline
+fn glyph(mut out: [f32], mut at: Fill, x: f32, y: f32, size: f32, angle: f32, alpha: f32, color: f32, symbol: u32) {
+    let i = at.n * 8
+    if i + 8 > out.len() || alpha <= 0.004 { return }
+    out[i] = x
+    out[i + 1] = y
+    out[i + 2] = size
+    out[i + 3] = angle
+    out[i + 4] = alpha
+    out[i + 5] = color
+    out[i + 6] = (symbol & 0xffff).to_f32()
+    out[i + 7] = 0.0
+    at.n += 1
+}
+
+/// Which of the repeating steps an animation is in. `start` is where the still picture stands.
+fn step_of(start: f32, turn: f32, repeats: f32) -> i32 {
+    let first = std.f32.floor(start)
+    let gone = std.f32.floor(start - first + turn * repeats)
+    (first + gone - std.f32.floor(gone / repeats) * repeats).to_i32()
+}
+
+fn blast_at(p: Shape, n: noise.Noise, j: i32) -> Blast {
+    let start = dice(n, j, 0, 1) + p.evolve * 0.35
+    let repeats = whole(p.span * 0.5)
+    let id = step_of(start, p.turn(), repeats)
+    Blast {
+        x: (0.06 + 0.88 * dice(n, j, id, 2)) * p.w
+        y: (0.08 + 0.80 * dice(n, j, id, 3)) * p.h
+        reach: 190.0 * p.warp * (0.55 + 0.9 * dice(n, j, id, 4))
+        age: fract(start + p.turn() * repeats)
+        id: id * 1000 + j
+    }
+}
+
+/// How far the shock wave of `b` has travelled.
+fn Blast.front(b: Blast) -> f32 { b.reach * 1.35 * (1.0 - std.f32.exp(-3.5 * b.age)) }
+
+fn debris(b: Blast, n: noise.Noise, size: f32, mut pts: [f32], mut at: Fill, mut dots: [f32], mut dat: Fill, mut out: [f32], mut gat: Fill) {
+    let left = 1.0 - b.age
+    let force = b.reach / 190.0
+    if b.reach < 1.0 { return }
+    put(mut dots, mut dat, b.x, b.y, b.reach * (0.35 + 1.5 * b.age), 0.9 * std.f32.exp(-13.0 * b.age), 1.0, 1.0)
+    let front = b.front()
+    for s in 0..=72u64 {
+        let (sin, cos) = std.f32.sin_cos(s.to_f32() / 72.0 * TAU)
+        put(mut pts, mut at, b.x + cos * front, b.y + sin * front, 2.6 * left, 0.55 * left * left * left, 1.0, 1.0)
+    }
+    lift(mut pts, at)
+    for i in 0..count_of(36.0 + 80.0 * force, 900.0) {
+        let k = i.to_i32()
+        let speed = 0.18 + 1.25 * dice(n, b.id, k, 11)
+        let (sin, cos) = std.f32.sin_cos(dice(n, b.id, k, 12) * TAU)
+        let flown = b.reach * 1.5 * speed * (1.0 - std.f32.exp(-3.2 * b.age))
+        let life = std.f32.pow(left, 0.8 + 1.4 * dice(n, b.id, k, 13))
+        let hot = b.age < 0.05 + 0.14 * dice(n, b.id, k, 14)
+        glyph(
+            mut out,
+            mut gat,
+            b.x + cos * flown,
+            b.y + sin * flown + 190.0 * force * b.age * b.age,
+            size * (0.6 + 1.0 * dice(n, b.id, k, 15)) * (1.0 - 0.35 * b.age),
+            (dice(n, b.id, k, 16) - 0.5) * 11.0 * b.age,
+            life,
+            if hot { WHITE } else { std.f32.clamp(0.95 * left + 0.25 * dice(n, b.id, k, 17), 0.0, 1.0) },
+            n.hash(b.id, k, std.f32.floor(b.age * 14.0).to_i32(), 5),
+        )
+    }
+}
+
+fn matrix(p: Shape, mut rng: Rng, n: noise.Noise, mut pts: [f32], mut at: Fill, mut dots: [f32], mut dat: Fill, mut out: [f32], mut gat: Fill) {
+    let blasts: Vec<Blast> = []
+    for j in 0..count_of(p.bursts, 400.0) { blasts.push(blast_at(p, n, j.to_i32())) }
+    let unit = std.f32.max(p.width * 10.0, 3.0)
+    let turn = p.turn()
+    for i in 0..count_of(p.flows, 60000.0) {
+        let layer = (i % 3).to_f32() - 1.0
+        let far = std.f32.clamp(p.spread, 0.0, 3.0)
+        let size = std.f32.max(unit * (1.0 + layer * far * (if layer < 0.0 { 0.3 } else { 0.5 })), 3.0)
+        let dim = if layer < 0.0 { 0.5 } else { 0.9 }
+        let pitch = size * 0.74
+        let col = (rng.next() * (p.w / pitch + 1.0)).to_i32()
+        let rows = std.f32.ceil(p.h / size) + 1.0
+        let tail = std.f32.clamp(p.length / 12.0 * rng.span(0.5, 1.5), 2.0, 600.0)
+        let lap = rows + tail + rng.next() * rows * 0.4
+        let speed = rng.span(0.6, 1.6)
+        let head = fract(rng.next() + p.evolve * 0.3 * speed + turn * whole(p.span * 0.55 * speed)) * lap
+        let first = std.f32.floor(head)
+        for k in 0..=count_of(tail, 600.0) {
+            let row = first - k.to_f32()
+            if row < 0.0 || row >= rows { continue }
+            let r = row.to_i32()
+            let tag = i.to_i32() % 3
+            let own = dice(n, col, r, 20 + tag)
+            // About a third of the characters keep changing.
+            let ticks = whole(p.span * p.freq * (1.0 + 3.0 * own))
+            let step = if own < 0.35 { step_of(own * 7.0 + p.evolve * p.freq * 2.0, turn, ticks) } else { 0 }
+            let t = (k.to_f32() + head - first) / (tail + 1.0)
+            let x = (col.to_f32() + 0.5) * pitch
+            let y = (row + 0.5) * size
+            let lit = std.f32.pow(std.f32.clamp(1.0 - t, 0.0, 1.0), 1.25) * dim * (0.65 + 0.35 * dice(n, col, r, 30))
+            let white = k == 0
+            let angle: f32 = 0.0
+            let grow: f32 = 1.0
+            for b in blasts {
+                let dx = x - b.x
+                let dy = y - b.y
+                let front = b.front()
+                let d = std.f32.sqrt(dx * dx + dy * dy) + 0.001
+                if d > front + size * 5.0 { continue }
+                let e = (1.0 - b.age) * (1.0 - b.age)
+                let q = (d - front) / (size * 1.6)
+                let ring = std.f32.exp(-q * q) * e
+                if d < front {
+                    let push = (front - d) * 0.5 * e
+                    x += dx / d * push
+                    y += dy / d * push
+                    lit *= 1.0 - 0.75 * e
+                    angle += (own - 0.5) * 3.0 * e
+                }
+                lit += ring
+                grow += ring * 0.6
+                if ring > 0.4 { white = true }
+            }
+            let color = if white { WHITE } else { std.f32.clamp(1.0 - 0.9 * t, 0.0, 1.0) }
+            glyph(mut out, mut gat, x, y, size * grow, angle, if k == 0 { std.f32.max(lit, dim) } else { lit }, color, n.hash(col, r, tag, step + 100))
+        }
+        if first < rows { put(mut dots, mut dat, (col.to_f32() + 0.5) * pitch, (first + 0.5) * size, size * 0.8, 0.22 * dim, 1.0, 1.0) }
+    }
+    for b in blasts { debris(b, n, unit, mut pts, mut at, mut dots, mut dat, mut out, mut gat) }
+}
