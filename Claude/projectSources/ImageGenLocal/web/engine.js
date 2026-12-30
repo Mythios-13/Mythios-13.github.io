@@ -61,6 +61,12 @@ class Core {
     }
   }
   crc(bytes) { return this.call('lumen_crc32', 0, bytes) >>> 0; }
+  /* Plays a list of sounds into a loop, on top of `wave` if there is one. */
+  synth(events, space, length, wave) {
+    const f = this.x, bytes = length * 4, l = this.alloc(bytes), r = this.alloc(bytes), e = this.alloc(Math.max(events.byteLength, 16)), view = p => new Float32Array(f.memory.buffer, p, length);
+    try { view(l).fill(0); view(r).fill(0); if (wave) { view(l).set(wave[0]); view(r).set(wave[1]); } new Float32Array(f.memory.buffer, e, events.length).set(events); f.lumen_synth(e, events.length, 48000, space, l, length, r, length); return [view(l).slice(), view(r).slice()]; }
+    finally { f.blood_free(l, bytes); f.blood_free(r, bytes); f.blood_free(e, Math.max(events.byteLength, 16)); }
+  }
   /* One channel of sound through the worn tape. */
   tapeSound(src, ctl, sfx, wear, crackle, seed, channel) {
     const f = this.x, bytes = src.byteLength, a = this.alloc(bytes), b = this.alloc(bytes), c = this.alloc(ctl.byteLength);
@@ -164,8 +170,8 @@ class Renderer {
   }
   program(key, vs, fs) { return this.programs[key] ||= this.compile(vs(), fs()); }
   /* Checks a custom shader and keeps it ready; throws with the compiler's message. */
-  setCustomShader(code) {
-    const next = this.compile(GLSL.quad, GLSL.userField(code));
+  setCustomShader(code, settings) {
+    const next = this.compile(GLSL.quad, GLSL.userField(code, settings));
     if (this.programs.user) this.gl.deleteProgram(this.programs.user.p);
     this.programs.user = next; this.userCode = code;
   }
@@ -177,6 +183,7 @@ class Renderer {
       else if (u.type === gl.BOOL) gl.uniform1i(u.at, v ? 1 : 0);
       else if (u.type === gl.FLOAT) gl.uniform1f(u.at, v);
       else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.at, v);
+      else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.at, v);
       else if (u.type === gl.FLOAT_VEC4) gl.uniform4fv(u.at, v);
     }
   }
@@ -233,7 +240,7 @@ class Renderer {
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit] : 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit] : 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
     if (keys.ink !== inkKey) {
       if (scene.kind === 'media') {
         const m = scene.media.item, key = m.stamp + ':' + m.frame;
@@ -269,7 +276,8 @@ class Renderer {
           }
         }
         const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
-        this.pass(prog, { uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
+        const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
+        this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
       }
       keys.ink = inkKey; keys.blur = null; keys.tape = null;
     }

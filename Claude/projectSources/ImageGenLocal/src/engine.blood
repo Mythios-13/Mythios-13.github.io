@@ -45,6 +45,12 @@ pub fn lumen_tape_sound(src: [f32], ctl: [f32], rate: f32, sfx: f32, wear: f32, 
     lumen.tape_sound(src, ctl, rate, sfx, wear, crackle, seed, channel, mut out)
 }
 
+/// Plays the sounds of custom code into one loop. See [[lumen.synth]].
+@export("lumen_synth")
+pub fn lumen_synth(events: [f32], rate: f32, space: f32, mut left: [f32], mut right: [f32]) {
+    lumen.synth(events, rate, space, mut left, mut right)
+}
+
 @export("lumen_crc32")
 pub fn lumen_crc32(start: u32, data: [u8]) -> u32 { std.hash.crc32_from(start, data) }
 
@@ -70,6 +76,7 @@ pub fn root(flag: u32) -> u32 {
         lumen_trace(0, 0, shape, mut floats, mut more, mut glyphs, mut counts)
         let _ = lumen_mp4_head(words, words, bytes, words, bytes, words, words, words, bytes, mut wide)
         lumen_tape_sound(shape, shape, 1.0, 0.0, 0.0, 0.0, 0, 0, mut floats)
+        lumen_synth(shape, 1.0, 0.0, mut floats, mut more)
         let _ = lumen_crc32(0, bytes)
         let _ = lumen_png_rows(bytes, 1, 1, 4, mut wide)
     }

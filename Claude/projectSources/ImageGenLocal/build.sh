@@ -10,4 +10,5 @@ mkdir -p dist build
 blood build lumen.engine.root --emit cdylib --target wasm32-unknown-unknown -o build/lumen.wasm
 unset BLOOD_CC
 blood run
-chmod 644 dist/index.html
+cp skills/lumen-custom-code/SKILL.md dist/lumen-SKILL.md
+chmod 644 dist/index.html dist/lumen-SKILL.md

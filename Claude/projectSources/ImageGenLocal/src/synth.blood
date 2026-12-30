@@ -1,0 +1,227 @@
+/// A small synthesiser for the sound of custom code. Everything is written around the loop: what
+/// passes its end goes on at its start.
+///
+/// An event is 8 floats: start in seconds, pitch in hertz, length in seconds, volume, voice, pan
+/// (-1 to 1), tone (0 dull to 1 bright) and a seed. Voices: 0 soft, 1 bell, 2 pluck, 3 pad,
+/// 4 bass, 5 drop, 6 noise. Add 10 for a drone, which fills the whole loop; drone 16 is wind.
+namespace lumen
+
+const EVENT: u64 = 8
+
+/// One sine of a voice: pitch and strength against the first, and how fast it dies.
+@derive(Copy)
+struct Partial { ratio: f32, level: f32, fall: f32 }
+
+fn partials(voice: u64) -> [Partial; 6] {
+    let off = Partial { ratio: 1.0, level: 0.0, fall: 1.0 }
+    let one = Partial { ratio: 1.0, level: 1.0, fall: 1.0 }
+    match voice {
+        1 => [Partial { level: 0.62, ..one }, Partial { ratio: 2.76, level: 0.36, fall: 1.7 }, Partial { ratio: 5.40, level: 0.20, fall: 2.8 }, Partial { ratio: 8.93, level: 0.09, fall: 4.5 }, Partial { ratio: 0.5, level: 0.16, fall: 0.8 }, off],
+        2 => [Partial { level: 0.62, ..one }, Partial { ratio: 2.0, level: 0.33, fall: 1.7 }, Partial { ratio: 3.0, level: 0.20, fall: 2.5 }, Partial { ratio: 4.0, level: 0.13, fall: 3.4 }, Partial { ratio: 5.0, level: 0.08, fall: 4.5 }, Partial { ratio: 6.0, level: 0.05, fall: 6.0 }],
+        3 => [Partial { level: 0.34, ..one }, Partial { ratio: 1.004, level: 0.30, fall: 1.0 }, Partial { ratio: 0.996, level: 0.30, fall: 1.0 }, Partial { ratio: 2.003, level: 0.12, fall: 1.0 }, Partial { ratio: 3.0, level: 0.05, fall: 1.0 }, off],
+        4 => [Partial { level: 0.80, ..one }, Partial { ratio: 2.0, level: 0.26, fall: 1.5 }, Partial { ratio: 3.0, level: 0.10, fall: 2.4 }, off, off, off],
+        _ => [Partial { level: 0.78, ..one }, Partial { ratio: 2.0, level: 0.17, fall: 1.8 }, Partial { ratio: 3.0, level: 0.05, fall: 2.8 }, off, off, off],
+    }
+}
+
+/// How hard a voice starts, in seconds.
+fn attack(voice: u64) -> f32 {
+    match voice { 0 => 0.014, 4 => 0.006, 6 => 0.004, _ => 0.002 }
+}
+
+fn sides(pan: f32) -> (f32, f32) {
+    let (sin, cos) = std.f32.sin_cos((std.f32.clamp(pan, -1.0, 1.0) + 1.0) * 0.78539816)
+    (cos, sin)
+}
+
+fn sing(e: [f32], n: u64, rate: f32, mut left: [f32], mut right: [f32]) {
+    let voice = e[4].to_u64()
+    let long = std.f32.clamp(e[2], 0.01, 60.0)
+    let steps = (long * rate).to_u64()
+    let first = (fract(e[0] * rate / n.to_f32()) * n.to_f32()).to_u64() % n
+    let rise = std.f32.min(if voice == 3 { long * 0.35 } else { attack(voice) }, long * 0.5) * rate
+    let drop = if voice == 3 { long * 0.5 * rate } else { std.f32.min(long * 0.25, 0.08) * rate }
+    let (l, r) = sides(e[5])
+    let gain = e[3] * 0.9
+    let list = partials(voice)
+    for k in 0..6u64 {
+        let p = list[k]
+        let pitch = e[1] * p.ratio
+        // Above what can be heard or stored, a partial would come back as a wrong note.
+        if p.level == 0.0 || pitch > rate * 0.45 || pitch < 8.0 { continue }
+        let (ds, dc) = std.f64.sin_cos(6.283185307179586 * pitch.to_f64() / rate.to_f64())
+        let s: f64 = 0.0
+        let c: f64 = 1.0
+        let level = p.level * gain
+        let keep = if voice == 3 { 1.0 } else { std.f32.exp(-5.0 * p.fall / (long * rate)) }
+        for i in 0..steps {
+            let x = i.to_f32()
+            let edge = std.f32.min(std.f32.min(x / rise, (steps - i).to_f32() / drop), 1.0)
+            let v = s.to_f32() * level * edge
+            let at = (first + i) % n
+            left[at] += v * l
+            right[at] += v * r
+            let t = s * dc + c * ds
+            c = c * dc - s * ds
+            s = t
+            level *= keep
+        }
+    }
+}
+
+/// A drop of water: a short tone that slides upwards as the bubble closes.
+fn plop(e: [f32], n: u64, rate: f32, mut left: [f32], mut right: [f32]) {
+    let long = std.f32.clamp(e[2], 0.02, 10.0)
+    let steps = (long * rate).to_u64()
+    let first = (fract(e[0] * rate / n.to_f32()) * n.to_f32()).to_u64() % n
+    let (l, r) = sides(e[5])
+    let turn: f32 = 0.0
+    for i in 0..steps {
+        let u = i.to_f32() / steps.to_f32()
+        turn = fract(turn + e[1] * (0.75 + 1.5 * std.f32.sqrt(u)) / rate)
+        let v = std.f32.sin(turn * TAU) * std.f32.exp(-6.5 * u) * std.f32.min(i.to_f32() / (0.003 * rate), 1.0) * (1.0 - u) * e[3] * 0.95
+        let at = (first + i) % n
+        left[at] += v * l
+        right[at] += v * r
+    }
+}
+
+fn hiss(e: [f32], n: u64, rate: f32, mut left: [f32], mut right: [f32]) {
+    let long = std.f32.clamp(e[2], 0.005, 60.0)
+    let steps = (long * rate).to_u64()
+    let first = (fract(e[0] * rate / n.to_f32()) * n.to_f32()).to_u64() % n
+    let (l, r) = sides(e[5])
+    let rng = Rng { state: (e[7] * 65536.0).to_u32() ^ 0x51ed_270b }
+    let w = TAU * 160.0 * std.f32.exp(4.4 * std.f32.clamp(e[6], 0.0, 1.0)) / rate
+    let a = w / (1.0 + w)
+    let low: f32 = 0.0
+    let low2: f32 = 0.0
+    let loud = e[3] * 0.50 / std.f32.sqrt(a)
+    let soft = long > 0.4
+    for i in 0..steps {
+        let u = i.to_f32() / steps.to_f32()
+        low += (rng.next() * 2.0 - 1.0 - low) * a
+        low2 += (low - low2) * a
+        // Short noise strikes and dies; long noise swells and fades like a gust.
+        let shape = if soft { let s = std.f32.sin(u * 3.1415927); s * s } else { std.f32.exp(-5.0 * u) * (1.0 - u) * std.f32.min(i.to_f32() / (0.002 * rate), 1.0) }
+        let v = (low + low2) * 0.5 * loud * shape
+        let at = (first + i) % n
+        left[at] += v * l
+        right[at] += v * r
+    }
+}
+
+/// A sound without beginning or end: each sine makes a whole number of turns around the loop.
+fn drone(e: [f32], n: u64, rate: f32, mut left: [f32], mut right: [f32]) {
+    let voice = e[4].to_u64() - 10
+    let (l, r) = sides(e[5])
+    let seconds = n.to_f32() / rate
+    let swell = whole(seconds / 7.0)
+    if voice == 6 {
+        let w = TAU * std.f32.clamp(e[1], 20.0, 12000.0) / rate
+        let a = w / (1.0 + w)
+        let loud = e[3] * 0.32 / std.f32.sqrt(a)
+        let low: f32 = 0.0
+        let low2: f32 = 0.0
+        for pass in 0..2u64 {
+            let rng = Rng { state: (e[7] * 65536.0).to_u32() ^ 0x2545_f491 }
+            for i in 0..n {
+                low += (rng.next() * 2.0 - 1.0 - low) * a
+                low2 += (low - low2) * a
+                if pass == 1 {
+                    let v = low2 * loud * (0.7 + 0.3 * hum(i, n, swell))
+                    left[i] += v * l
+                    right[i] += v * r
+                }
+            }
+        }
+        return
+    }
+    let list = partials(voice)
+    for k in 0..6u64 {
+        let p = list[k]
+        let turns = whole(e[1] * p.ratio * seconds)
+        if p.level == 0.0 || turns / seconds > rate * 0.45 { continue }
+        let step = 6.283185307179586 * turns.to_f64() / n.to_f64()
+        let (ds, dc) = std.f64.sin_cos(step)
+        let s: f64 = 0.0
+        let c: f64 = 1.0
+        let slow = swell + (k % 3).to_f32()
+        for i in 0..n {
+            // The swell changes slowly, so it is enough to follow it in small stairs.
+            let v = s.to_f32() * p.level * e[3] * 0.7 * (0.78 + 0.22 * hum(i / 32 * 32, n, slow))
+            left[i] += v * l
+            right[i] += v * r
+            let t = s * dc + c * ds
+            c = c * dc - s * ds
+            s = t
+        }
+    }
+}
+
+/// A room, as echoes that also go round the loop. `spread` makes the two ears differ.
+fn room(mut x: [f32], amount: f32, rate: f32, spread: f32) {
+    let n = x.len()
+    let times: [f32; 4] = [0.0427, 0.0531, 0.0613, 0.0719]
+    let wet: Vec<f32> = Vec.filled(n, 0.0)
+    let back = 0.70 + 0.16 * std.f32.clamp(amount, 0.0, 1.0)
+    for k in 0..4u64 {
+        let size = std.num.min(std.num.max((times[k] * spread * rate).to_u64(), 1), n)
+        let line: Vec<f32> = Vec.filled(size, 0.0)
+        let dull: f32 = 0.0
+        let at: u64 = 0
+        for pass in 0..2u64 {
+            for i in 0..n {
+                let y = line[at]
+                dull += (y - dull) * 0.42
+                line[at] = x[i] + dull * back
+                at = if at + 1 == size { 0 } else { at + 1 }
+                if pass == 1 { wet[i] += y * 0.25 }
+            }
+        }
+    }
+    for size in [(0.0051 * spread * rate).to_u64() + 1, (0.0167 * spread * rate).to_u64() + 1] {
+        let line: Vec<f32> = Vec.filled(size, 0.0)
+        let at: u64 = 0
+        let done: Vec<f32> = Vec.filled(n, 0.0)
+        for pass in 0..2u64 {
+            for i in 0..n {
+                let y = line[at] - wet[i] * 0.6
+                line[at] = wet[i] + y * 0.6
+                at = if at + 1 == size { 0 } else { at + 1 }
+                if pass == 1 { done[i] = y }
+            }
+        }
+        wet = move done
+    }
+    for i in 0..n { x[i] = x[i] * (1.0 - 0.35 * amount) + wet[i] * amount * 0.7 }
+}
+
+/// Adds `events` to one loop of sound, puts it in a room of size `space` (0 for none), and keeps
+/// the result between -1 and 1.
+pub fn synth(events: [f32], rate: f32, space: f32, mut left: [f32], mut right: [f32]) {
+    let n = left.len()
+    if n < 2 || right.len() != n { return }
+    for k in 0..events.len() / EVENT {
+        let e = events[k * EVENT..(k + 1) * EVENT]
+        if !(e[1] > 0.0) || e[3] == 0.0 { continue }
+        if e[4] >= 10.0 { drone(e, n, rate, mut left, mut right) }
+        else if e[4] == 5.0 { plop(e, n, rate, mut left, mut right) }
+        else if e[4] == 6.0 { hiss(e, n, rate, mut left, mut right) }
+        else { sing(e, n, rate, mut left, mut right) }
+    }
+    if space > 0.0 {
+        room(mut left, std.f32.min(space, 1.0), rate, 1.0)
+        room(mut right, std.f32.min(space, 1.0), rate, 1.061)
+    }
+    for i in 0..n {
+        left[i] = tame(left[i])
+        right[i] = tame(right[i])
+    }
+}
+
+/// Bends what is too loud instead of cutting it.
+fn tame(v: f32) -> f32 {
+    let a = v.abs()
+    if a <= 0.7 { v } else { (if v < 0.0 { -1.0 } else { 1.0 }) * (0.7 + 0.29 * std.f32.tanh((a - 0.7) / 0.29)) }
+}

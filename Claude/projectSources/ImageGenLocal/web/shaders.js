@@ -159,7 +159,7 @@ blank: `vec4 field(vec2 p){ return vec4(0.0); }`
 GLSL.field = body => HEAD + FIELD_LIB + body + `
 void main(){ vec2 px = vec2(uv.x, 1.0 - uv.y) * uSize; outColor = max(field((px - 0.5 * uSize) / min(uSize.x, uSize.y)), 0.0); }`;
 
-GLSL.userField = code => HEAD + FIELD_LIB + `
+GLSL.userField = (code, settings = []) => HEAD + FIELD_LIB + settings.map(s => `uniform ${{ slider: 'float', toggle: 'bool', color: 'vec3' }[s.type]} ${s.key};`).join('\n') + `
 #line 1
 ${code}
 void main(){ vec2 st = vec2(uv.x, 1.0 - uv.y); vec4 c = vec4(image(st, (st - 0.5) * uSize / min(uSize.x, uSize.y)));

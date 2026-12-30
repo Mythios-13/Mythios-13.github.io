@@ -63,6 +63,12 @@ state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...sta
 let media = null;
 let core, renderer, runner, exportRunner, custom = null;
 
+/* What the applied custom code declares: its settings, and which built-in sliders it wants. */
+let codeInfo = { code: null, list: [], controls: null };
+function declared() { const c = state.custom.code; if (codeInfo.code !== c) { try { codeInfo = { code: c, ...codeSettings(c, state.custom.lang) }; } catch { codeInfo = { code: c, list: [], controls: null }; } } return codeInfo; }
+const myValues = () => Object.fromEntries(declared().list.map(s => [s.key, state.custom.values?.[s.key] ?? s.def]));
+const mySpec = k => state.style === 'custom' && k.startsWith('my:') ? declared().list.find(s => 'my:' + s.key === k)?.spec : undefined, specOf = k => FORM[k] || FX_FLAT[k] || mySpec(k);
+const useOf = s => s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
 const formFor = id => ({ ...formOf(styleOf(id)), ...state.forms[id] }), form = () => formFor(state.style);
 const rgbOf = list => Uint8Array.from(list.flatMap(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))));
 const rgbList = () => rgbOf(state.palette);
@@ -73,6 +79,7 @@ const randomInt = () => crypto.getRandomValues(new Uint32Array(1))[0];
 let past = [], future = [], settled = JSON.stringify(state), saveTimer;
 function commit() {
   soundChanged(); const now = JSON.stringify(state); if (now === settled) return;
+  if (state.style === 'custom') title();
   past.push(settled); if (past.length > 200) past.shift(); future = []; settled = now; historyButtons();
   clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set('state', state), 250);
 }
@@ -87,15 +94,15 @@ let time = 0, playing = false, exporting = false, lastTick = 0;
 const loops = () => playing || exporting || time > 0;
 /* The settings at a moment of the loop. */
 function valuesAt(t, moving = loops()) {
-  const f = form(), fx = { ...state.fx }, use = styleOf(state.style).use; let drift = 0, loop = 0;
+  const f = form(), fx = { ...state.fx }, use = useOf(styleOf(state.style)), my = state.style === 'custom' ? myValues() : null; let drift = 0, loop = 0;
   if (moving) for (const [k, tr] of Object.entries(state.anim.tracks)) {
-    const spec = FORM[k] || FX_FLAT[k]; if (!spec || (FORM[k] && !use.includes(k))) continue;
+    const spec = specOf(k); if (!spec || (FORM[k] && !use.includes(k))) continue;
     if (tr.m === 'flow') { loop = Math.max(2, Math.min(64, Math.round(Math.abs(tr.amp)))); drift = (tr.amp < 0 ? (1 - t) % 1 : t % 1) * loop; continue; }
-    const box = FORM[k] ? f : fx, base = box[k]; let v = base + tr.amp * waveOf(tr.m, t, tr.n);
+    const own = k.startsWith('my:'), box = own ? my : FORM[k] ? f : fx, name = own ? k.slice(3) : k, base = box[name]; let v = base + tr.amp * waveOf(tr.m, t, tr.n);
     if (spec[1] >= 0 && base >= spec[1]) v = Math.max(v, spec[1]);
-    box[k] = v;
+    box[name] = v;
   }
-  return { form: f, fx, drift, loop };
+  return { form: f, fx, drift, loop, my };
 }
 /* What Outrun adds: the road ahead and the title. The speed itself cannot be animated, so the loop always closes. */
 const roadParts = (f, t, colors = state.palette) => ({ road: { title: state.title, colors, motion: outrunMotion(t, state.anim.dur, f, formFor('outrun').speed, state.title.motion) } });
@@ -132,22 +139,23 @@ function drag(on) { clearTimeout(idle); if (on) { dragging = true; idle = setTim
 let jsKey = '', jsBusy = false;
 function jsJob(w, h, sc) {
   const f = sc.form, x = sc.fx;
-  return { w, h, time: sc.time, seed: sc.seed, alpha: state.alpha, code: state.custom.code, palette: state.palette.map(p => [1, 3, 5].map(i => parseInt(p.slice(i, i + 2), 16))),
-    params: { flows: f.flows, frequency: f.freq, traceLength: f.length, strokeWidth: f.width, warp: f.warp / 100, spread: f.spread / 100, evolve: f.evolve + sc.drift, glow: x.glow, shine: x.shine / 100, grain: x.grain / 100, scanlines: x.scan / 100, scanlineGap: x.scanGap, blur: x.blur, chroma: x.chroma, vignette: x.vignette / 100, baseDarkness: x.back / 100, alpha: state.alpha } };
+  return { w, h, time: sc.time, duration: state.anim.dur, my: sc.my, seed: sc.seed, alpha: state.alpha, code: state.custom.code, palette: state.palette.map(p => [1, 3, 5].map(i => parseInt(p.slice(i, i + 2), 16))),
+    params: { flows: f.flows, frequency: f.freq, traceLength: f.length, strokeWidth: f.width, warp: f.warp / 100, spread: f.spread / 100, evolve: f.evolve + sc.drift, glow: x.glow, shine: x.shine / 100, grain: x.grain / 100, scanlines: x.scan / 100, scanlineGap: x.scanGap, blur: x.blur, chroma: x.chroma, vignette: x.vignette / 100, baseDarkness: x.back / 100, alpha: state.alpha, ...Object.fromEntries(Object.entries(sc.my || {}).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])) } };
 }
-const jobKey = j => JSON.stringify([j.w, j.h, j.seed, j.alpha, j.code, j.palette, j.params.flows, j.params.frequency, j.params.traceLength, j.params.strokeWidth, j.params.warp, j.params.spread, j.params.evolve, j.time]);
+const jobKey = j => JSON.stringify([j.w, j.h, j.seed, j.alpha, j.code, j.palette, j.params.flows, j.params.frequency, j.params.traceLength, j.params.strokeWidth, j.params.warp, j.params.spread, j.params.evolve, j.time, j.duration, j.my]);
 async function requestJs(w, h, sc) {
   const job = jsJob(w, h, sc), key = jobKey(job); if (key === jsKey || jsBusy) return;
   jsKey = key; jsBusy = true; const t = performance.now();
-  try { const data = await runner.run(job); custom = { id: 'js' + data.id, w, h, data }; codeStatus(`Applied. The code ran in ${Math.round(performance.now() - t)} ms.`); }
+  try { const data = await runner.run(job); custom = { id: 'js' + data.id, w, h, data }; applied(`Applied. The code ran in ${Math.round(performance.now() - t)} ms.`); }
   catch (e) { if (playing) pause(); if (e.message !== 'replaced') { codeStatus(e.message, true); if ($('editor').hidden) notice('Custom code: ' + e.message); } }
   jsBusy = false; draw();
 }
 function refreshCustomShader() {
   if (state.custom.lang === 'glsl') { custom = null; jsKey = ''; if (renderer.userCode === state.custom.code) return true;
-    try { renderer.setCustomShader(state.custom.code); codeStatus('Applied.'); return true; } catch (e) { codeStatus(e.message.replace(/ERROR: \d+:(\d+):/g, 'Line $1:'), true); return false; } }
+    try { renderer.setCustomShader(state.custom.code, declared().list); applied('Applied.'); return true; } catch (e) { codeStatus(e.message.replace(/ERROR: \d+:(\d+):/g, 'Line $1:'), true); return false; } }
   return true;
 }
+function applied(text) { if (soundError) codeStatus('Sound: ' + soundError, true); else codeStatus(text + (codeSound() ? soundInfo : '')); }
 function codeStatus(text, bad = false) { $('codeStatus').textContent = text; $('codeStatus').classList.toggle('bad', bad); }
 
 /* ---- small UI pieces ---- */
@@ -172,7 +180,7 @@ function slider(key, spec, get, set) {
   wave.setAttribute('aria-label', 'Animate ' + name);
   if (['speed', 'pace', 'sfx', 'crackle', 'hiss'].includes(key)) wave.style.visibility = 'hidden';
   const track = trackRow(key, spec), line = el('div', { className: 'slider' }, label, range, live, num, wave), box = el('div', {}, line, track.row);
-  const base = () => FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
+  const base = () => key.startsWith('my:') ? spec[4] : FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
   const show = () => { const v = get(), at = Math.min(1, Math.max(0, (v - min) / (max - min))); range.value = v; range.style.setProperty('--at', `calc(${at * 100}% + ${7 - at * 14}px)`); if (document.activeElement !== num) num.value = tidy(v) + unit; line.classList.toggle('beyond', v < min || v > max); line.classList.toggle('changed', v !== base()); wave.setAttribute('aria-pressed', !!state.anim.tracks[key]); track.show(); };
   const tick = v => { live.hidden = v === null; if (v !== null) { const at = Math.min(1, Math.max(0, (v - min) / (max - min))); live.style.left = `calc(${at * 100}% + ${7 - at * 14}px)`; } };
   range.addEventListener('input', () => { set(+range.value); drag(true); show(); draw(); });
@@ -200,13 +208,13 @@ function trackRow(key, spec) {
   return { row, show };
 }
 function toggleTrack(key) {
-  const t = state.anim.tracks, spec = FORM[key] || FX_FLAT[key];
+  const t = state.anim.tracks, spec = specOf(key);
   if (t[key]) delete t[key]; else { t[key] = key === 'evolve' ? { m: 'flow', amp: 2, n: 1 } : { m: spec[5] === '°' ? 'sweep' : 'swing', amp: spec[5] === '°' ? 360 : +tidy((spec[2] - spec[1]) * 0.15), n: 1 }; if (!playing) play(); }
   sliders[key].show(); motionNote(); draw(); commit();
 }
 
 /* ---- motion ---- */
-const selfMoving = () => state.style === 'camcorder' || state.style === 'outrun';
+const ownClock = () => state.style === 'custom' && (/\bctx\.(time|loopNoise)\b|\buTime\b/.test(state.custom.code) || !!codeSound()), selfMoving = () => state.style === 'camcorder' || state.style === 'outrun' || ownClock();
 const MOTION_SETS = {
   Calm: { evolve: ['flow', 2, 1] },
   Fast: { evolve: ['flow', 6, 1] },
@@ -217,15 +225,15 @@ const MOTION_SETS = {
 };
 function setMotion(name) { state.anim.tracks = Object.fromEntries(Object.entries(MOTION_SETS[name] || {}).map(([k, [m, amp, n]]) => [k, { m, amp, n }])); for (const k in sliders) sliders[k].show(); motionNote(); if (name && !playing) play(); if (!name) stop(); draw(); commit(); }
 function motionNote() {
-  const use = styleOf(state.style).use, list = Object.entries(state.anim.tracks).filter(([k]) => FX_FLAT[k] || use.includes(k));
-  const jumps = list.filter(([k, t]) => t.m === 'sweep' && !((FX_FLAT[k] || FORM[k])[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
-  if (selfMoving()) { $('motionNote').textContent = (state.style === 'outrun' ? 'The road and the title always move while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
+  const use = useOf(styleOf(state.style)), list = Object.entries(state.anim.tracks).filter(([k]) => sliders[k] && (FX_FLAT[k] || use.includes(k) || mySpec(k)));
+  const jumps = list.filter(([k, t]) => t.m === 'sweep' && !(specOf(k)[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
+  if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
   $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of Sweep on: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
 }
 function showTime() {
   $('scrub').value = time; $('scrub').style.setProperty('--at', `calc(${time * 100}% + ${7 - time * 14}px)`); $('clock').textContent = `${(time * state.anim.dur).toFixed(1)} / ${tidy(state.anim.dur)} s`; $('play').textContent = playing ? 'Pause' : 'Play';
   const v = loops() ? valuesAt(time) : null;
-  for (const k in sliders) sliders[k].tick(v && state.anim.tracks[k] && state.anim.tracks[k].m !== 'flow' ? (FORM[k] ? v.form[k] : v.fx[k]) : null);
+  for (const k in sliders) sliders[k].tick(v && state.anim.tracks[k] && state.anim.tracks[k].m !== 'flow' ? (k.startsWith('my:') ? v.my?.[k.slice(3)] ?? null : FORM[k] ? v.form[k] : v.fx[k]) : null);
 }
 function play() { if (exporting) return; if (!Object.keys(state.anim.tracks).length && !selfMoving()) return setMotion('Calm'); playing = true; lastTick = performance.now(); playSound(); showTime(); draw(); }
 function pause() { playing = false; player.stop(); slow = 1; showTime(); draw(); commit(); }
@@ -257,13 +265,13 @@ async function exportVideo() {
     let blob, name = `lumen-${state.style}-${fileSeed()}-${w}x${h}`;
     if (mp4) {
       canvas.width = w; canvas.height = h;
-      const job = { canvas, core, w, h, fps: v.fps, frames, repeat: v.repeat, sound: currentSound(), bitrate: Math.round(w * h * v.fps * v.quality), progress, signal: abort.signal, draw: async i => { const sc = await sceneAt(i); renderer.render('page', w, h, sc); } };
+      const job = { canvas, core, w, h, fps: v.fps, frames, repeat: v.repeat, sound: await currentSound(), bitrate: Math.round(w * h * v.fps * v.quality), progress, signal: abort.signal, draw: async i => { const sc = await sceneAt(i); renderer.render('page', w, h, sc); } };
       const config = await videoSetup(w, h, v.fps, job.bitrate);
       blob = config ? await encodeMp4(job, config) : await recordLive(job); name += blob.type.includes('webm') ? '.webm' : '.mp4'; if (job.silent) setTimeout(() => notice('Saved without sound: this browser cannot encode it. PNG frames include a WAV file.'), 2500);
     } else {
       const files = [];
       for (let i = 0; i < frames; i++) { if (abort.signal.aborted) throw new DOMException('Cancelled', 'AbortError'); const px = renderer.pixels('export', w, h, await sceneAt(i)); files.push({ name: `frame_${String(i + 1).padStart(4, '0')}.png`, blob: await core.png(px, w, h, !state.alpha) }); progress(i + 1); await breathe(); }
-      const mix = currentSound(); if (mix) files.push({ name: 'sound.wav', blob: wavFile(mix) });
+      const mix = await currentSound(); if (mix) files.push({ name: 'sound.wav', blob: wavFile(mix) });
       blob = await zipFiles(files, b => core.crc(b)); name += '-frames.zip';
     }
     saveFile(blob, name); $('exporter').hidden = true;
@@ -311,20 +319,41 @@ function randomColors(n) { const b = core.randomPalette(randomInt(), n); return 
 
 /* ---- sound ---- */
 const player = new SoundPlayer(); let muted = false, soundKey = '', soundMix = null, soundTimer;
-const hasOriginal = () => filming() && !!media.sound && state.tape.original, hasSound = () => state.style === 'camcorder' && (hasOriginal() || state.tape.tapeSound);
+const hasOriginal = () => filming() && !!media.sound && state.tape.original, codeSound = () => state.style === 'custom' ? soundCode(state.custom.lang, state.custom.code) : null;
+const hasSound = () => !!codeSound() || (state.style === 'camcorder' && (hasOriginal() || state.tape.tapeSound));
+let soundRunner, soundAsked = '', soundPromise = null, soundError = '', soundInfo = '';
 /* The loop's sound, made again only when something it depends on has changed. */
 function currentSound() {
-  if (!hasSound()) return null; const f = form(), dur = state.anim.dur, seed = core.seed(state.seed), own = hasOriginal();
-  const key = JSON.stringify([own && media.stamp, state.tape.tapeSound, dur, state.tape.tapeSound && [seed, f, state.anim.tracks]]);
-  if (key !== soundKey) { soundMix = mixSound(core, { sound: own ? media.sound : null, length: own ? media.length : 0, dur, tape: state.tape.tapeSound, sfx: Math.max(0, f.sfx) / 100, wear: Math.max(0, f.hiss) / 100, crackle: Math.max(0, f.crackle) / 100, seed, at: t => tapeMotion(t, dur, valuesAt(t, true).form, seed) }); soundKey = key; }
-  return soundMix;
+  if (!hasSound()) return Promise.resolve(null); const f = form(), dur = state.anim.dur, seed = core.seed(state.seed), own = hasOriginal(), code = codeSound();
+  const key = JSON.stringify(code ? [code, dur, seed, f, state.fx, state.palette, myValues(), state.anim.tracks, state.size.w, state.size.h] : [own && media.stamp, state.tape.tapeSound, dur, state.tape.tapeSound && [seed, f, state.anim.tracks]]);
+  if (key === soundKey) return Promise.resolve(soundMix); if (key === soundAsked) return soundPromise;
+  soundAsked = key; const mine = soundPromise = (async () => {
+    await null;   // lets `mine` exist before the work can finish
+    try {
+      let mix; if (code) mix = await composeSound(code, dur, seed);
+      else mix = mixSound(core, { sound: own ? media.sound : null, length: own ? media.length : 0, dur, tape: state.tape.tapeSound, sfx: Math.max(0, f.sfx) / 100, wear: Math.max(0, f.hiss) / 100, crackle: Math.max(0, f.crackle) / 100, seed, at: t => tapeMotion(t, dur, valuesAt(t, true).form, seed) });
+      if (soundAsked === key) { soundMix = mix; soundKey = key; } return mix;
+    } finally { if (soundPromise === mine) soundAsked = ''; }
+  })();
+  return mine;
 }
-function playSound() {
+/* Runs the snippet's sound(ctx) in its worker, then plays its list on the Blood synthesiser. */
+async function composeSound(code, dur, seed) {
+  const { w, h } = state.size, at = t => jsJob(w, h, { ...valuesAt(t, true), time: t, seed }), moving = Object.keys(state.anim.tracks).length > 0, start = performance.now();
+  const s = await soundRunner.run({ ...at(0), code, sound: true, moves: moving ? Array.from({ length: 128 }, (_, i) => at(i / 128).params) : null });
+  const count = s.events.length / 8 + (s.wave ? 1 : 0); soundInfo = ` ${count} sound${count === 1 ? '' : 's'} made in `; const mix = core.synth(s.events, s.space, Math.max(2, Math.round(dur * RATE)), s.wave); soundInfo += `${Math.round(performance.now() - start)} ms.`; return mix;
+}
+/* Says what went wrong in sound(ctx), in the editor and, if it is closed, on the picture. */
+function soundFailed(e) { player.stop(); if (e.message === 'replaced') return; if (codeSound()) { soundError = e.message; codeStatus('Sound: ' + e.message, true); if ($('editor').hidden) notice('Sound: ' + e.message); } else notice('Not enough memory for this much sound: shorten the loop.'); }
+async function playSound() {
   clearTimeout(soundTimer); if (!playing || muted || !hasSound()) { player.stop(); return; }
-  try { const mix = currentSound(); player.start(mix, state.anim.dur, time).catch(() => player.stop()); } catch { player.stop(); notice('Not enough memory for this much sound: shorten the loop.'); }
+  try { const mix = await currentSound(); if (mix && playing && !muted && mix === soundMix) await player.start(mix, state.anim.dur, time); } catch (e) { soundFailed(e); }
 }
 /* After a change while playing: wait for the hand to settle, then make the sound again. */
-function soundChanged() { syncSound(); if (!playing) return; clearTimeout(soundTimer); soundTimer = setTimeout(() => { if (!playing) return; if (!hasSound() || muted) { player.stop(); return; } const was = soundKey; const mix = currentSound(); if (was !== soundKey || !player.node) player.start(mix, state.anim.dur, time).catch(() => player.stop()); }, 180); }
+function soundChanged() {
+  syncSound(); if (!playing) return; clearTimeout(soundTimer);
+  soundTimer = setTimeout(async () => { if (!playing) return; if (!hasSound() || muted) { player.stop(); return; } const was = soundMix; try { const mix = await currentSound(); if (playing && !muted && mix === soundMix && (mix !== was || !player.node)) await player.start(mix, state.anim.dur, time); } catch (e) { soundFailed(e); } }, 180);
+}
 function syncSound() {
   const own = filming() && !!media.sound; press($('sChips'), b => state.tape[b.dataset.k] && (b.dataset.k !== 'original' || own)); $('sChips').children[0].disabled = !own; $('mute').hidden = !hasSound(); $('mute').setAttribute('aria-pressed', muted);
   $('sNote').textContent = filming() && media.video && !media.sound ? 'No sound could be read from this video.' : '';
@@ -394,11 +423,27 @@ function thumbs() {
     const img = new ImageData(w, h); for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     $('t-' + s.id).getContext('2d').putImageData(img, 0, 0); }
 }
+/* The panel of settings declared by the applied code. Built again only when that code changes. */
+let builtFor = null;
+function buildMine() {
+  const on = state.style === 'custom', { code, list } = declared(), box = $('myGroup'); box.hidden = !on || !list.length;
+  if (builtFor !== code) {
+    builtFor = code; for (const k in sliders) if (k.startsWith('my:')) delete sliders[k]; const set = (k, v) => { (state.custom.values ||= {})[k] = v; };
+    box.replaceChildren(el('h2', { textContent: 'From your code' }), ...list.map(s => {
+      if (s.type === 'slider') return slider('my:' + s.key, s.spec, () => myValues()[s.key], v => set(s.key, v));
+      const id = 'my-' + s.key, label = el('label', { className: 'label', htmlFor: id, textContent: s.name }), row = el('div', { className: 'row' }, label); row.dataset.key = s.key;
+      if (s.type === 'color') { const c = el('input', { type: 'color', id }); c.addEventListener('input', () => { set(s.key, c.value); draw(); }); c.addEventListener('change', commit); row.append(c); }
+      else { const b = el('button', { id, onclick: () => { set(s.key, !myValues()[s.key]); buildMine(); draw(); commit(); } }); row.append(b); }
+      return row;
+    }));
+  }
+  const v = myValues(); for (const row of box.querySelectorAll('.row')) { const x = row.lastChild, y = v[row.dataset.key]; if (x.type === 'color') x.value = y; else { x.textContent = y ? 'On' : 'Off'; x.setAttribute('aria-pressed', y); } }
+}
 function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (own && !state.seen.includes(id)) { state.seen.push(id); state.palette = presetColors(own); syncPalette(); thumbsSoon(); } syncStyle(); if (id === 'custom') { refreshCustomShader(); openEditor(); } draw(); commit(); }
 function syncStyle() {
   const s = styleOf(state.style); press($('styles'), b => b.dataset.id === s.id);
-  for (const k in FORM) { sliders[k].box.hidden = !s.use.includes(k) || (['sfx', 'crackle', 'hiss'].includes(k) && !state.tape.tapeSound); sliders[k].call(s.names?.[k] || sliders[k].name); }
-  $('formGroup').hidden = !s.use.length; $('glyphRow').hidden = s.id !== 'matrix' && !(s.id === 'camcorder' && state.tape.footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(s.id === 'camcorder' && state.tape.footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
+  const use = useOf(s); buildMine(); for (const k in FORM) { sliders[k].box.hidden = !use.includes(k) || (['sfx', 'crackle', 'hiss'].includes(k) && !state.tape.tapeSound); sliders[k].call(s.names?.[k] || sliders[k].name); }
+  $('formGroup').hidden = !use.length; $('glyphRow').hidden = s.id !== 'matrix' && !(s.id === 'camcorder' && state.tape.footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(s.id === 'camcorder' && state.tape.footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
 }
 function reseed() { state.seed = randomSeed(); $('seed').value = state.seed; draw(); commit(); }
 function surprise() {
@@ -436,17 +481,21 @@ function keepSnippets() { store.set('current', current); if (!store.set('snippet
 function openEditor() { $('editor').hidden = false; keepInView(); lineNumbers(); }
 function keepInView() { const e = $('editor'), r = e.getBoundingClientRect(); e.style.left = Math.max(4, Math.min(innerWidth - Math.min(r.width, 200), r.left)) + 'px'; e.style.top = Math.max(4, Math.min(innerHeight - 60, r.top)) + 'px'; }
 function lineNumbers() { const n = $('code').value.split('\n').length; $('lines').textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); $('lines').scrollTop = $('code').scrollTop; }
-function loadCode(c) { draft = { lang: c.lang, code: c.code, name: c.name }; $('code').value = c.code; syncLang(); lineNumbers(); title(); }
-function syncLang() { press($('lang'), b => b.dataset.lang === draft.lang); $('help').innerHTML = HELP[draft.lang]; }
-function title() { const s = snippets.find(s => s.id === current); $('draftName').textContent = s ? s.name + (s.code !== draft.code || s.lang !== draft.lang ? ' (edited)' : '') : 'Not saved'; $('save').disabled = !!s && s.code === draft.code && s.lang === draft.lang; }
+function loadCode(c, opened = false) { draft = { lang: c.lang, code: c.code, name: c.name, values: c.values, opened }; $('code').value = c.code; syncLang(); lineNumbers(); title(); }
+function syncLang() { press($('lang'), b => b.dataset.lang === draft.lang); $('help').innerHTML = HELP[draft.lang] + HELP_SETTINGS + HELP_SOUND; }
+function title() { const s = snippets.find(s => s.id === current); $('draftName').textContent = s ? s.name + (s.code !== draft.code || s.lang !== draft.lang ? ' (edited)' : '') : 'Not saved'; $('save').disabled = !!s && s.code === draft.code && s.lang === draft.lang && JSON.stringify(s.values || {}) === JSON.stringify(draftValues()); }
 function apply() {
-  const before = state.custom; state.custom = { name: draft.name || 'Custom', lang: draft.lang, code: draft.code }; state.style = 'custom'; codeStatus('Running…');
+  try { codeSettings(draft.code, draft.lang); } catch (e) { codeStatus(e.message, true); return; }
+  const before = state.custom, values = draft.opened || before.name !== (draft.name || 'Custom') ? { ...draft.values } : before.values || {}; state.custom = { name: draft.name || 'Custom', lang: draft.lang, code: draft.code, values }; state.style = 'custom'; soundError = soundInfo = ''; codeStatus('Running…');
   if (!refreshCustomShader()) { state.custom = before; return; }
-  jsKey = ''; syncStyle(); draw(); commit();
+  draft.opened = false; for (const k in state.anim.tracks) if (k.startsWith('my:') && !mySpec(k)) delete state.anim.tracks[k];
+  jsKey = ''; syncStyle(); draw(); commit(); if (codeSound()) currentSound().then(() => applied('Applied.'), soundFailed);
 }
 function freeName(base) { let n = base, i = 2; while (snippets.some(s => s.name === n)) n = `${base} ${i++}`; return n; }
-function saveNew() { const s = { id: Date.now().toString(36) + randomInt().toString(36), name: freeName(draft.name && draft.name !== 'Custom' ? draft.name : 'Untitled'), lang: draft.lang, code: draft.code }; snippets.push(s); current = s.id; keepSnippets(); shelf(); title(); renameSnippet(s.id); }
-function save() { const s = snippets.find(s => s.id === current); if (!s) return saveNew(); s.code = draft.code; s.lang = draft.lang; keepSnippets(); title(); codeStatus(`Saved “${s.name}”.`); }
+/* The slider positions that belong to the code in the editor. */
+function draftValues() { return state.custom.code === draft.code && !draft.opened ? { ...state.custom.values } : { ...draft.values }; }
+function saveNew() { const s = { id: Date.now().toString(36) + randomInt().toString(36), name: freeName(draft.name && draft.name !== 'Custom' ? draft.name : 'Untitled'), lang: draft.lang, code: draft.code, values: draftValues() }; snippets.push(s); current = s.id; keepSnippets(); shelf(); title(); renameSnippet(s.id); }
+function save() { const s = snippets.find(s => s.id === current); if (!s) return saveNew(); s.code = draft.code; s.lang = draft.lang; s.values = draftValues(); keepSnippets(); title(); codeStatus(`Saved “${s.name}”.`); }
 function renameSnippet(id) {
   const s = snippets.find(s => s.id === id), li = [...$('saved').children].find(l => l.dataset.id === id); if (!s || !li) return;
   const input = el('input', { value: s.name }); input.setAttribute('aria-label', 'Snippet name'); li.replaceChildren(input); input.focus(); input.select(); let over = false;
@@ -454,13 +503,32 @@ function renameSnippet(id) {
   input.addEventListener('blur', () => end(true)); input.addEventListener('keydown', e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') { e.stopPropagation(); end(false); } });
 }
 function shelf() {
+  hideTools();
   $('saved').replaceChildren(...snippets.map(s => {
-    const open = el('button', { className: 'open', textContent: s.name, title: s.name }), ren = el('button', { className: 'tool', textContent: 'Rename' }), del = el('button', { className: 'tool', textContent: 'Delete' });
-    open.onclick = () => { current = s.id; loadCode(s); keepSnippets(); shelf(); apply(); }; ren.onclick = () => renameSnippet(s.id);
-    del.onclick = () => { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Sure?'; setTimeout(() => { del.classList.remove('sure'); del.textContent = 'Delete'; }, 2500); return; }
-      snippets = snippets.filter(x => x.id !== s.id); if (current === s.id) current = null; keepSnippets(); shelf(); title(); codeStatus(`Deleted “${s.name}”. Its code stays in the editor if it was open.`); };
-    const li = el('li', { className: s.id === current ? 'on' : '' }, open, ren, del); li.dataset.id = s.id; return li; }));
+    const open = el('button', { className: 'open', textContent: s.name, title: `${s.name} (F2 to rename, right arrow for the buttons)` }), li = el('li', { className: s.id === current ? 'on' : '' }, open); li.dataset.id = s.id;
+    open.onclick = () => { current = s.id; loadCode(s, true); keepSnippets(); shelf(); apply(); const again = [...$('saved').children].find(l => l.dataset.id === s.id); again.firstChild.focus(); };
+    open.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); renameSnippet(s.id); } if (e.key === 'ArrowRight') { e.preventDefault(); showTools(s.id, li); $('snipRename').focus(); } };
+    li.addEventListener('pointerenter', () => showTools(s.id, li)); li.addEventListener('pointerleave', hideSoon); open.addEventListener('focus', () => showTools(s.id, li)); return li; }));
   if (!snippets.length) $('saved').append(el('li', { className: 'none', textContent: 'Nothing saved yet' }));
+}
+/* Rename and Delete float beside the list, next to the name under the pointer: never on the name itself. */
+let toolsFor = null, toolsTimer;
+function showTools(id, li) {
+  clearTimeout(toolsTimer); const box = $('snipTools'), row = li.getBoundingClientRect(), list = document.querySelector('.shelf').getBoundingClientRect(), win = $('editor').getBoundingClientRect();
+  if (row.bottom < list.top + 4 || row.top > list.bottom - 4 || li.querySelector('input')) { hideTools(); return; }
+  if (toolsFor !== id) unsure(); toolsFor = id; box.hidden = false;
+  const narrow = list.width > win.width * 0.7;   // on a phone the list takes the whole width
+  box.style.left = narrow ? '' : `${list.right - win.left - 3}px`; box.style.right = narrow ? '8px' : ''; box.style.top = `${row.top - win.top + (row.height - box.offsetHeight) / 2 - 1}px`;
+}
+function hideSoon() { clearTimeout(toolsTimer); toolsTimer = setTimeout(() => { if (!$('snipTools').matches(':hover, :focus-within')) hideTools(); }, 350); }
+function hideTools() { clearTimeout(toolsTimer); toolsFor = null; unsure(); $('snipTools').hidden = true; }
+function unsure() { const d = $('snipDelete'); d.classList.remove('sure'); d.textContent = 'Delete'; }
+function setupTools() {
+  const box = $('snipTools'), del = $('snipDelete'), back = e => { if (e.key !== 'ArrowLeft' && e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); const li = [...$('saved').children].find(l => l.dataset.id === toolsFor); unsure(); li?.firstChild.focus(); };
+  box.addEventListener('pointerenter', () => clearTimeout(toolsTimer)); box.addEventListener('pointerleave', hideSoon); box.addEventListener('focusout', hideSoon); box.addEventListener('keydown', back); document.querySelector('.shelf').addEventListener('scroll', hideTools);
+  $('snipRename').onclick = () => { const id = toolsFor; hideTools(); renameSnippet(id); };
+  del.onclick = () => { const s = snippets.find(x => x.id === toolsFor); if (!s) return hideTools(); if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Sure?'; return; }
+    snippets = snippets.filter(x => x.id !== s.id); if (current === s.id) current = null; keepSnippets(); shelf(); title(); codeStatus(`Deleted “${s.name}”. Its code stays in the editor if it was open.`); };
 }
 function setupEditor() {
   const code = $('code');
@@ -474,7 +542,7 @@ function setupEditor() {
   for (const b of $('lang').children) b.onclick = () => { draft.lang = b.dataset.lang; syncLang(); title(); };
   $('helpToggle').onclick = () => { const h = $('help'); h.hidden = !h.hidden; $('helpToggle').setAttribute('aria-expanded', !h.hidden); };
   $('apply').onclick = apply; $('save').onclick = save; $('saveAs').onclick = saveNew; $('closeEditor').onclick = () => { $('editor').hidden = true; };
-  $('examples').replaceChildren(...EXAMPLES.map(x => el('li', {}, el('button', { className: 'open', textContent: x.name, onclick: () => { current = null; loadCode(x); keepSnippets(); shelf(); apply(); } }))));
+  $('examples').replaceChildren(...EXAMPLES.map(x => el('li', {}, el('button', { className: 'open', textContent: x.name, onclick: () => { current = null; loadCode(x, true); keepSnippets(); shelf(); apply(); } }))));
   const grip = $('grip'), win = $('editor'); let from = null;
   grip.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = win.getBoundingClientRect(); from = [e.clientX - r.left, e.clientY - r.top]; grip.setPointerCapture(e.pointerId); });
   grip.addEventListener('pointermove', e => { if (from) { win.style.left = e.clientX - from[0] + 'px'; win.style.top = e.clientY - from[1] + 'px'; } });
@@ -484,7 +552,7 @@ function setupEditor() {
 
 /* ---- start ---- */
 async function start() {
-  core = await Core.load(WASM); renderer = new Renderer($('canvas'), core); runner = new CodeRunner(); exportRunner = new CodeRunner(60000);
+  core = await Core.load(WASM); renderer = new Renderer($('canvas'), core); runner = new CodeRunner(); exportRunner = new CodeRunner(60000); soundRunner = new CodeRunner(20000);
   $('canvas').addEventListener('webglcontextlost', e => { e.preventDefault(); notice('The GPU was reset. Reload the page to continue.'); });
   $('styles').replaceChildren(...STYLES.map(s => { const pic = s.kind === 'custom' || s.id === 'blank' ? el('span', { className: 'glyph', textContent: s.kind === 'custom' ? '{ }' : 'fx' }) : el('canvas', { id: 't-' + s.id, width: 168, height: 105 }); const b = el('button', { onclick: () => setStyle(s.id) }, pic, s.name); b.dataset.id = s.id; return b; }));
   $('ratios').replaceChildren(...RATIOS.map(([a, b], i) => { const e = el('button', { textContent: `${a}:${b}`, onclick: () => { if (state.size.ratio < 0) state.size.mp = +(state.size.w * state.size.h / 1e6).toFixed(2); state.size.ratio = i; fromRatio(); sizeChanged(); } }); e.dataset.i = i; return e; }));
@@ -511,7 +579,7 @@ async function start() {
   field($('dur'), () => tidy(state.anim.dur), v => { state.anim.dur = Math.min(600, Math.max(0.2, v)); showTime(); syncExport(); commit(); });
   for (const [id, k] of [['xFormat', 'format'], ['xSize', 'size'], ['xFps', 'fps'], ['xQuality', 'quality'], ['xRepeat', 'repeat']]) for (const b of $(id).children) b.onclick = () => { state.video[k] = k === 'format' ? b.dataset.v : +b.dataset.v; syncExport(); commit(); };
   $('openExport').onclick = () => { $('exporter').hidden = !$('exporter').hidden; syncExport(); }; $('xGo').onclick = exportVideo; $('xCancel').onclick = () => { if (abort) abort.abort(); else $('exporter').hidden = true; };
-  $('surprise').onclick = surprise; $('download').onclick = download; $('reset').onclick = () => { state.forms = {}; state.fx = defaults(FX_FLAT); syncStyle(); draw(); commit(); };
+  $('surprise').onclick = surprise; $('download').onclick = download; $('reset').onclick = () => { state.forms = {}; state.custom.values = {}; state.fx = defaults(FX_FLAT); syncStyle(); draw(); commit(); };
   $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
   $('zoom').onclick = () => { const on = $('view').classList.toggle('full'); $('zoom').setAttribute('aria-pressed', on); fit(); };
   addEventListener('keydown', e => {
@@ -521,7 +589,7 @@ async function start() {
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); reseed(); }
     if (e.key === 'k') $('play').click(); if (e.key === 'r') surprise(); if (e.key === 'p') recolor(); if (e.key === 'd' && !$('download').disabled) download();
   });
-  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTape(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
+  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTools(); setupTape(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
   requestAnimationFrame(() => setTimeout(thumbs, 60));
 }
 start().catch(e => { $('info').textContent = 'Lumen could not start: ' + e.message; });

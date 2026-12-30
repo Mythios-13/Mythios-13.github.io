@@ -109,6 +109,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
       <div class="row"><label class="label" for="oSub">Second line</label><input id="oSub" maxlength="60" placeholder="None" spellcheck="false"></div>
       <div class="row"><label class="label" for="oMotion">Movement</label><select id="oMotion"></select></div>
     </section>
+    <section id="myGroup" hidden></section>
     <div id="groups"></div>
     <section><button id="reset">Reset all sliders</button></section>
   </aside>
@@ -116,6 +117,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
 
 <section id="editor" role="dialog" aria-label="Custom code" hidden>
   <div class="head" id="grip"><strong>Custom code</strong><span id="draftName"></span><button id="closeEditor" aria-label="Close">✕</button></div>
+  <div id="snipTools" role="group" aria-label="Saved code" hidden><button id="snipRename">Rename</button><button id="snipDelete">Delete</button></div>
   <div class="work">
     <div class="shelf">
       <h3>Saved</h3><ul id="saved"></ul>
@@ -126,7 +128,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
       <div id="help" hidden></div>
       <div class="code"><pre id="lines" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Code"></textarea></div>
       <div id="codeStatus" role="status"></div>
-      <div class="row end"><button id="save">Save</button><button id="saveAs">Save as new</button><button id="apply" class="primary" title="Cmd/Ctrl Enter">Apply</button></div>
+      <div class="row end"><a id="aiGuide" class="button" href="lumen-SKILL.md" download="lumen-SKILL.md" title="Instructions to give to an AI, so it can write custom code for you">Get the AI guide</a><button id="save">Save</button><button id="saveAs">Save as new</button><button id="apply" class="primary" title="Cmd/Ctrl Enter">Apply</button></div>
     </div>
   </div>
 </section>
@@ -142,6 +144,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
 /*__ENGINE__*/
 </script>
 <script>
+/*__TUTORIALS__*/
 /*__CUSTOM__*/
 </script>
 <script>

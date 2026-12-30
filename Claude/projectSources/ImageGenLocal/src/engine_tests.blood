@@ -151,3 +151,42 @@ test "tape sound stays in range and closes its loop" (seed: u64) {
     for v in out { assert std.f32.is_finite(v) && v.abs() <= 1.0 }
     assert (out[0] - out[47999]).abs() < 0.12
 }
+
+fn loudest(x: [f32]) -> f32 {
+    let top: f32 = 0.0
+    for v in x { top = std.f32.max(top, v.abs()) }
+    top
+}
+
+test "every voice sounds, stays in range and wraps around the loop" {
+    for voice in 0..17u64 {
+        if voice > 6 && voice < 10 || voice == 15 { continue }
+        let left: Vec<f32> = Vec.filled(24000, 0.0)
+        let right: Vec<f32> = Vec.filled(24000, 0.0)
+        // Starts at 0.4 s in a loop of 0.5 s, so half of it must be found at the beginning.
+        let e: [f32; 8] = [0.4, 440.0, 0.3, 0.8, voice.to_f32(), 0.0, 0.6, 0.3]
+        synth(e, 48000.0, 0.0, mut left, mut right)
+        assert loudest(left) > 0.05 && loudest(left) <= 1.0
+        assert loudest(left[0..4000]) > 0.001
+        if voice < 7 { assert loudest(left[12000..19000]) == 0.0 }
+    }
+}
+
+test "a drone closes its loop" {
+    let left: Vec<f32> = Vec.filled(48000, 0.0)
+    let right: Vec<f32> = Vec.filled(48000, 0.0)
+    let e: [f32; 8] = [0.0, 110.3, 1.0, 1.0, 13.0, 0.0, 0.5, 0.0]
+    synth(e, 48000.0, 0.8, mut left, mut right)
+    let step: f32 = 0.0
+    for i in 1..48000u64 { step = std.f32.max(step, (left[i] - left[i - 1]).abs()) }
+    assert (left[0] - left[47999]).abs() <= step * 1.05
+}
+
+test "a loud crowd is bent, never cut" {
+    let left: Vec<f32> = Vec.filled(9600, 0.0)
+    let right: Vec<f32> = Vec.filled(9600, 0.0)
+    let events: Vec<f32> = []
+    for _i in 0..40u64 { for v in [0.0f32, 220.0, 0.2, 1.0, 2.0, -1.0, 0.5, 0.1] { events.push(v) } }
+    synth(events, 48000.0, 0.0, mut left, mut right)
+    assert loudest(left) < 1.0 && loudest(right) < 0.01
+}

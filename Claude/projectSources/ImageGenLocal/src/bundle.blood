@@ -22,6 +22,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             .replace("/*__MEDIA__*/", part("media.js")?)
             .replace("/*__SOUND__*/", part("sound.js")?)
             .replace("/*__ENGINE__*/", part("engine.js")?)
+            .replace("/*__TUTORIALS__*/", part("tutorials.js")?)
             .replace("/*__CUSTOM__*/", part("custom.js")?)
             .replace("/*__MOTION__*/", part("motion.js")?)
             .replace("/*__APP__*/", part("app.js")?)

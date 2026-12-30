@@ -9,7 +9,8 @@ Procedural wallpaper and overlay generator, in one HTML file: open `dist/index.h
 - `web/media.js`: the visitor's photo or video as Camcorder footage, read in the page only.
 - `web/sound.js`: the imported video's sound and tape faults in time with the glitches (`src/sound.blood` does the processing).
 - `web/motion.js`: animation and video export (WebCodecs to MP4, or real-time recording where WebCodecs is missing; serve over https). `src/mp4.blood` writes the MP4 index.
-- `web/custom.js`: custom code (JavaScript in a worker, or GLSL). `web/app.js`: the interface.
+- `web/tutorials.js`: the two commented lessons in the Examples list. `skills/lumen-custom-code/SKILL.md`: teaches an AI to write custom code.
+- `web/custom.js`: custom code (JavaScript in a worker, or GLSL) and its optional `sound(ctx)`, played by the synthesiser in `src/synth.blood`. `web/app.js`: the interface.
 
 ```sh
 blood test    # engine tests
@@ -18,7 +19,7 @@ blood test    # engine tests
 
 ## Put it online
 
-Upload the contents of `dist/` to any static host, over https (video export needs it). `index.html` is the whole app, WebAssembly included; `share.jpg` is only the link preview. For the preview to work, build with the address of the site:
+Upload the contents of `dist/` to any static host, over https (video export needs it). `index.html` is the whole app, WebAssembly included; `share.jpg` is only the link preview, and `lumen-SKILL.md` the AI guide linked from the code editor (a copy of `skills/lumen-custom-code/SKILL.md`, made by the build). For the preview to work, build with the address of the site:
 
 ```sh
 SITE_URL=https://example.com ./build.sh
