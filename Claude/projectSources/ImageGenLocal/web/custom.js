@@ -84,15 +84,28 @@ function customWorker() {
       const dot = (x, y, r, c, a = 1, soft = 0) => { if (m + 6 > dots.length) { const g = new Float32Array(dots.length * 2); g.set(dots); dots = g; } dots[m++] = x / unit; dots[m++] = y / unit; dots[m++] = r / unit; dots[m++] = a; dots[m++] = color(c); dots[m++] = soft; };
       const line = (x0, y0, x1, y1, width, c, a = 1) => { const k = color(c), hw = width / 2; if (last && last[0] === x0 && last[1] === y0 && last[2] === hw) pts[n - 1] = 1; else point(x0, y0, hw, a, k, 1); point(x1, y1, hw, a, k, 0); last = [x1, y1, hw]; };
       const path = (list, width, c, a = 1) => { last = null; list.forEach((p, i) => point(p[0], p[1], (p[2] ?? width) / 2, p[3] ?? a, color(p[4] ?? c), i < list.length - 1 ? 1 : 0)); };
+      const rgbOf = c => { if (c < 0) { const v = -c - 1; return [v >> 16, (v >> 8) & 255, v & 255]; } const p = c * (palette.length - 1), i = Math.floor(p); return lerpRgb(palette[i], palette[Math.min(i + 1, palette.length - 1)], p - i); };
+      /* Texts are kept aside, then drawn together over everything else, in a canvas no larger than they need. */
+      const words = [], pen = () => { if (typeof OffscreenCanvas === 'undefined') throw new Error('This browser cannot draw text here'); return ruler ||= new OffscreenCanvas(1, 1).getContext('2d'); }; let ruler = null;
+      const fontOf = (size, f) => `${/italic/.test(f) ? 'italic ' : ''}${/light/.test(f) ? 300 : /regular/.test(f) ? 400 : 700} ${size}px ${/mono/.test(f) ? 'ui-monospace, Menlo, Consolas, monospace' : /serif/.test(f) ? 'Georgia, "Times New Roman", serif' : 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'}`;
+      const textWidth = (s, size, f = 'bold sans') => { const g = pen(); g.font = fontOf(100, f); return g.measureText(String(s)).width / 100 * size; };
+      const text = (s, x, y, size, c = 1, a = 1, align = 'center', f = 'bold sans') => {
+        if (![x, y, size].every(Number.isFinite)) throw new Error('ctx.text needs numbers: ctx.text(text, x, y, size, color, alpha, align, font)'); if (words.length >= 5000) throw new Error('Too many texts (limit: 5000)');
+        s = String(s); if (!s || !(size > 0) || !(a > 0)) return; const wide = textWidth(s, size, f), left = x - (align === 'left' ? 0 : align === 'right' ? wide : wide / 2);
+        if (left - size > w || left + wide + size < 0 || y - size * 1.5 > h || y + size * 1.5 < 0) return; words.push({ s, x: left, y: y + 0.35 * size, size, wide, rgb: rgbOf(color(c)), a: Math.min(a, 1), font: fontOf(size, f) }); };
+      const writeWords = () => { if (!words.length) return null; const span = (lo, hi, max) => { const a = clamp(Math.floor(Math.min(...words.map(lo))), 0, max - 1); return [a, clamp(Math.ceil(Math.max(...words.map(hi))), a + 1, max) - a]; };
+        const [x, cw] = span(o => o.x - o.size, o => o.x + o.wide + o.size, w), [y, ch] = span(o => o.y - 1.5 * o.size, o => o.y + o.size, h), g = new OffscreenCanvas(cw, ch).getContext('2d', { willReadFrequently: true });
+        for (const o of words) { g.font = o.font; g.globalAlpha = o.a; g.fillStyle = rgbToHex(...o.rgb); g.fillText(o.s, o.x - x, o.y - y); }
+        return { px: new Uint8Array(g.getImageData(0, 0, cw, ch).data.buffer), at: [x, y, cw, ch] }; };
       /* Reading ctx.ink.data turns strokes drawn so far into pixels, so blurring or editing them works. */
-      const flatten = () => { if (cpu) return cpu; cpu = plain(w, h); const rgbOf = c => { if (c < 0) { const v = -c - 1; return [v >> 16, (v >> 8) & 255, v & 255]; } const p = c * (palette.length - 1), i = Math.floor(p); return lerpRgb(palette[i], palette[Math.min(i + 1, palette.length - 1)], p - i); };
+      const flatten = () => { if (cpu) return cpu; cpu = plain(w, h);
         for (let i = 6; i < n; i += 6) if (pts[i + 5]) { const x0 = pts[i] * unit, y0 = pts[i + 1] * unit, x1 = pts[i + 6] * unit, y1 = pts[i + 7] * unit, r = pts[i + 2] * unit, s = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, r))); for (let k = 0; k <= s; k++) disc(cpu, lerp(x0, x1, k / s), lerp(y0, y1, k / s), r, rgbOf(pts[i + 4]), pts[i + 3]); }
         for (let i = 0; i < m; i += 6) disc(cpu, dots[i] * unit, dots[i + 1] * unit, dots[i + 2] * unit, rgbOf(dots[i + 4]), dots[i + 3]);
         n = 6; m = 0; last = null; return cpu; };
       const ink = { w, h, get data() { return flatten().data; } }, baseBuf = { w, h, get data() { return (base ||= plain(w, h)).data; } };
       const gpu = buf => buf === ink && !cpu;
       const ctx = { w, h, unit, time: job.time || 0, duration: job.duration, loopNoise: (x, y, seed = 0, speed = 3) => loopNoise(x, y, seed, speed, job.time || 0), alpha: job.alpha, rng, palette, paletteHex: palette.map(c => rgbToHex(...c)), params, ink, base: baseBuf,
-        line, path, dot, makeBuffer: plain, valueNoise, fbm, boxBlur, lerp, lerpRgb, shade: (c, f) => c.map(v => v * f), hexToRgb, rgbToHex, hslToHex,
+        line, path, dot, text, textWidth, makeBuffer: plain, valueNoise, fbm, boxBlur, lerp, lerpRgb, shade: (c, f) => c.map(v => v * f), hexToRgb, rgbToHex, hslToHex,
         stampCircle: (b, x, y, r, c, a) => gpu(b) ? dot(x, y, r, c, a) : disc(b, x, y, r, c, a),
         stampSegment: (b, x0, y0, x1, y1, r, c, a) => { if (gpu(b)) return line(x0, y0, x1, y1, r * 2, c, a); const s = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, r))); for (let i = 0; i <= s; i++) disc(b, lerp(x0, x1, i / s), lerp(y0, y1, i / s), r, c, a); },
         compositeOver: (d, s, k = 1) => { const a = d.data, b = s.data; for (let i = 0; i < a.length; i += 4) if (b[i + 3]) blend(a, i, [b[i], b[i + 1], b[i + 2]], clamp(b[i + 3] / 255 * k, 0, 1)); } };
@@ -101,8 +114,8 @@ function customWorker() {
       const r = draw(ctx) || {};
       const px = (b, own) => { const d = b && b !== own ? b.data : null; if (!d) return null; if (d.length !== w * h * 4) throw new Error('A returned buffer must be ctx.w × ctx.h'); return new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)); };
       const inkPx = px(r.ink, ink) || (cpu && new Uint8Array(cpu.data.buffer)), basePx = px(r.base, baseBuf) || (base && new Uint8Array(base.data.buffer));
-      const out = { id: job.id, pts: pts.slice(0, n + 6), dots: dots.slice(0, m), ink: inkPx, base: basePx };
-      postMessage(out, [out.pts.buffer, out.dots.buffer, ...(inkPx ? [inkPx.buffer] : []), ...(basePx ? [basePx.buffer] : [])]);
+      const written = writeWords(), out = { id: job.id, pts: pts.slice(0, n + 6), dots: dots.slice(0, m), ink: inkPx, base: basePx, words: written?.px, wordsAt: written?.at };
+      postMessage(out, [out.pts.buffer, out.dots.buffer, ...(inkPx ? [inkPx.buffer] : []), ...(basePx ? [basePx.buffer] : []), ...(written ? [written.px.buffer] : [])]);
     } catch (e) {
       const at = /<anonymous>:(\d+):\d+|Function:(\d+):\d+/.exec(e.stack || '');
       const row = at ? +(at[1] || at[2]) - 2 : 0;
@@ -135,26 +148,27 @@ function soundCode(lang, code) {
 
 /* Settings a snippet declares in its comments. Answers { list, controls, start }, or throws with a line number. */
 const CODE_CONTROLS = { flows: 'flows', frequency: 'freq', traceLength: 'length', strokeWidth: 'width', warp: 'warp', spread: 'spread', evolve: 'evolve', light: 'light', softness: 'soft', opacity: 'ink' };
-const TAKEN = new Set([...Object.keys(CODE_CONTROLS), ...'glow shine grain scanlines scanlineGap blur chroma vignette baseDarkness alpha image pal noise fbm rot hash2 hash3 pcg3 corner slab noiseLoop drifting main uv outColor PI TAU'.split(' ')]);
+const TAKEN = new Set([...Object.keys(CODE_CONTROLS), ...'glow shine grain scanlines scanlineGap blur chroma vignette baseDarkness alpha image pal noise fbm rot hash2 hash3 pcg3 corner slab noiseLoop drifting main uv outColor PI TAU textInk textRatio'.split(' ')]);
 /* Words of the shader language itself: refused as names of settings in GLSL only. */
 const GLSL_WORDS = new Set(('active asm attribute bool break buffer bvec2 bvec3 bvec4 case cast centroid class coherent common const continue default discard do double dvec2 dvec3 dvec4 else enum extern external false filter fixed flat float for fvec2 fvec3 fvec4 goto half highp hvec2 hvec3 hvec4 if in inline inout input int interface invariant isampler2D ivec2 ivec3 ivec4 layout long lowp mat2 mat3 mat4 mediump namespace noinline noperspective out output partition patch precision public readonly resource restrict return sample sampler2D sampler3D samplerCube short sizeof smooth static struct subroutine superp switch template this true typedef uint uniform union unsigned using uvec2 uvec3 uvec4 varying vec2 vec3 vec4 void volatile while writeonly '
   + 'abs acos acosh all any asin asinh atan atanh ceil clamp cos cosh cross dFdx dFdy degrees determinant distance dot equal exp exp2 faceforward floatBitsToInt floatBitsToUint floor fract fwidth greaterThan greaterThanEqual intBitsToFloat inverse inversesqrt isinf isnan length lessThan lessThanEqual log log2 matrixCompMult max min mix mod modf normalize not notEqual outerProduct pow radians reflect refract round roundEven sign sin sinh smoothstep sqrt step tan tanh texelFetch texture textureGrad textureLod textureOffset textureProj textureSize transpose trunc uintBitsToFloat').split(' '));
 function codeSettings(code, lang = 'js') {
   const list = [], keys = new Set(), start = {}; let controls = null;
   code.split('\n').forEach((text, i) => {
-    const m = /^\s*\/\/ ?@(slider|toggle|color|controls|start)\b(.*)$/.exec(text); if (!m) return; const no = why => { throw new Error(`Line ${i + 1}: ${why}`); };
+    const m = /^\s*\/\/ ?@(slider|toggle|color|text|controls|start)\b(.*)$/.exec(text); if (!m) return; const no = why => { throw new Error(`Line ${i + 1}: ${why}`); };
     if (m[1] === 'start') {
       const parts = m[2].trim().split(/[\s,=:]+/).filter(Boolean); if (!parts.length || parts.length % 2) no('write // @start light 0 opacity 100, a name then a number each time.');
       for (let k = 0; k < parts.length; k += 2) { const key = CODE_CONTROLS[parts[k]], v = parseFloat(parts[k + 1]); if (!key) no(`@start knows ${Object.keys(CODE_CONTROLS).join(', ')}; not "${parts[k]}".`); if (!/^-?[\d.]+[%°]?$/.test(parts[k + 1]) || !Number.isFinite(v)) no(`"${parts[k + 1]}" is not a number.`); start[key] = v; }
       return;
     }
     if (m[1] === 'controls') { controls = m[2].trim().split(/[\s,]+/).filter(Boolean).map(n => CODE_CONTROLS[n] || no(`@controls knows ${Object.keys(CODE_CONTROLS).join(', ')}; not "${n}".`)); return; }
-    const d = /^\s+([A-Za-z]\w*)\s+"([^"]+)"\s*(.*)$/.exec(m[2]); if (!d) no(`write // @${m[1]} name "Label" ${{ slider: 'min max default', toggle: 'on', color: '#rrggbb' }[m[1]]}`);
+    const d = /^\s+([A-Za-z]\w*)\s+"([^"]+)"\s*(.*)$/.exec(m[2]); if (!d) no(`write // @${m[1]} name "Label" ${{ slider: 'min max default', toggle: 'on', color: '#rrggbb', text: '"First text"' }[m[1]]}`);
     const [, key, name, rest] = d, args = rest.trim().split(/\s+/);
     if (keys.has(key)) no(`"${key}" is declared twice.`); if (TAKEN.has(key) || /^(u[A-Z]|gl_)|__/.test(key) || (lang === 'glsl' && GLSL_WORDS.has(key))) no(`the name "${key}" is reserved by ${TAKEN.has(key) || /^u[A-Z]/.test(key) ? 'the engine' : 'the shader language'}. Use another one here and in the code, for example "my${key.replace(/^(gl)?_+/, '').replace(/_+/g, '_').replace(/^./, c => c.toUpperCase())}".`); if (list.length >= 40) no('at most 40 settings.');
     keys.add(key);
     if (m[1] === 'toggle') { if (!/^(on|off)$/.test(args[0])) no('a toggle starts on or off.'); list.push({ type: 'toggle', key, name, def: args[0] === 'on' }); return; }
     if (m[1] === 'color') { if (!/^#[0-9a-f]{6}$/i.test(args[0])) no('a color is written #rrggbb.'); list.push({ type: 'color', key, name, def: args[0].toLowerCase() }); return; }
+    if (m[1] === 'text') { const t = /^"(.*)"$/.exec(rest.trim()); if (!t) no(`the first text goes between quotes: // @text ${key} "${name}" "Hello"`); list.push({ type: 'text', key, name, def: t[1].slice(0, 200) }); return; }
     const [min, max, def] = args.slice(0, 3).map(Number); let [, , , step, unit = ''] = args; if (step && !Number.isFinite(+step)) { unit = step; step = undefined; }
     if (![min, max, def].every(Number.isFinite) || args.length < 3) no('a slider needs three numbers: min max default.'); if (max <= min) no('max must be larger than min.'); if (step !== undefined && !(+step > 0)) no('step must be larger than 0.');
     const auto = 10 ** Math.floor(Math.log10((max - min) / 50)); list.push({ type: 'slider', key, name, def, spec: [name, min, max, step === undefined ? auto : +step, def, unit] });
@@ -163,6 +177,33 @@ function codeSettings(code, lang = 'js') {
 }
 
 const EXAMPLES = [...TUTORIALS,
+{ name: 'Title card', lang: 'js', code: `// A title to type. To bring it in or take it away, press the wave next to
+// Across, Reveal or Fade, and choose Travel.
+// @text words "Title" "LUMEN"
+// @text small "Subtitle" "made with light"
+// @slider letterSize "Letter size" 20 500 190 1
+// @slider across "Across" -100 100 0 1 %
+// @slider reveal "Reveal" 0 100 100 1 %
+// @slider fade "Fade" 0 100 100 1 %
+// @color ink "Text color" #fff3dc
+// @controls strokeWidth
+function draw(ctx) {
+  var p = ctx.params, u = ctx.unit, letters = Array.from(p.words);
+  var size = p.letterSize * u, wide = ctx.textWidth(p.words, size);
+  if (wide > ctx.w * 0.9) { size *= ctx.w * 0.9 / wide; wide = ctx.w * 0.9; }   // always fits
+  var x = ctx.w / 2 + p.across / 100 * ctx.w, y = ctx.h / 2;                    // 100% is one picture away
+  var show = Math.max(0, Math.min(1, p.reveal / 100)), alpha = Math.max(0, Math.min(1, p.fade / 100));
+  var before = '';
+  letters.forEach(function (c, i) {                                             // one letter after the other
+    var k = Math.max(0, Math.min(1, show * (letters.length + 2) / 3 - i / 3));
+    var left = x - wide / 2 + ctx.textWidth(before, size);
+    ctx.text(c, left, y + (1 - k) * size * 0.5, size, p.ink, alpha * k, 'left');
+    before += c;
+  });
+  var half = wide / 2 * show;
+  if (half > 0) ctx.line(x - half, y + size * 0.62, x + half, y + size * 0.62, 3 * u * p.strokeWidth, 0.7, alpha);
+  ctx.text(p.small, x, y + size * 0.62 + 52 * u, 40 * u, p.ink, 0.8 * alpha * show, 'center', 'regular sans');
+}` },
 { name: 'Phyllotaxis', lang: 'js', code: `// Sunflower spiral. Strokes and dots are drawn by the GPU.
 function draw(ctx) {
   var n = ctx.params.flows * 12, cx = ctx.w / 2, cy = ctx.h / 2;
@@ -233,6 +274,7 @@ const HELP_SOUND = `<p><b>Sound.</b> Add <code>function sound(ctx)</code>; in a 
 const HELP_SETTINGS = `<p>Your own controls, written as comments anywhere in the code:</p>
 <dl><dt>// @slider size "Size" 0 100 40 1 %</dt><dd>min, max, default, then step and unit if you like</dd>
 <dt>// @toggle grid "Grid" on</dt><dd></dd><dt>// @color tint "Tint" #ff8800</dt><dd></dd>
+<dt>// @text words "Words" "Hello"</dt><dd>a text to type; draw it with ctx.text, or textInk in a shader</dd>
 <dt>// @controls flows frequency evolve</dt><dd>shows only these Form sliders</dd>
 <dt>// @start light 0 opacity 100</dt><dd>first positions of the Form sliders for this code</dd></dl>`;
 const HELP = {
@@ -246,6 +288,8 @@ js: `<p>Start with <b>Tutorial: planets</b> in the examples. Define <code>draw(c
 <dt>ctx.line(x0, y0, x1, y1, width, color, alpha)</dt><dd>GPU stroke. A color is [r, g, b], hex, or 0 to 1 along the palette</dd>
 <dt>ctx.path([[x, y, width, alpha, color], …])</dt><dd>GPU ribbon</dd>
 <dt>ctx.dot(x, y, r, color, alpha, softness)</dt><dd>GPU dot</dd>
+<dt>ctx.text(text, x, y, size, color, alpha, align, font)</dt><dd>one line of text, above everything else. align: 'left', 'center', 'right'. font: 'bold sans', 'light serif', 'regular mono'…</dd>
+<dt>ctx.textWidth(text, size, font)</dt><dd>its width in pixels</dd>
 <dt>ctx.ink.data, ctx.base.data</dt><dd>RGBA pixels: drawing and background</dd>
 <dt>function sound(ctx)</dt><dd>optional: the sound of the loop, see below</dd>
 <dt>valueNoise, fbm, boxBlur, makeBuffer, stampCircle, stampSegment, compositeOver, lerp, lerpRgb, shade, hexToRgb, rgbToHex, hslToHex</dt><dd>helpers, as in the first Lumen</dd></dl>`,
@@ -255,5 +299,6 @@ glsl: `<p>Start with <b>Tutorial: moon pond</b> in the examples. Define <code>ve
 <dt>hash2(p), hash3(p), rot(angle)</dt><dd>random per cell; rotation matrix</dd>
 <dt>uFlows, uFreq, uLength, uWidth, uWarp, uSpread, uEvolve</dt><dd>the Form sliders</dd>
 <dt>uTime</dt><dd>position in the animation loop, 0 to 1. Use sin(uTime * TAU) for a seamless loop</dd>
+<dt>textInk(name, q), textRatio(name)</dt><dd>for a @text: 0 to 1 inside the letters, q centred, letters of size 1; the length of the line for that size</dd>
 <dt>uSeed, uSize, PI, TAU</dt><dd>seed values (w is 0 to 1); size in pixels</dd></dl>`
 };

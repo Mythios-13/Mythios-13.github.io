@@ -25,4 +25,4 @@ Upload the contents of `dist/` to any static host, over https (video export need
 SITE_URL=https://example.com ./build.sh
 ```
 
-A picture depends only on its settings, its seed and its place in the loop, so every export is repeatable and loops without a seam.
+A picture depends only on its settings, its seed and its place in the loop, so every export is repeatable and loops without a seam (except where Sweep or Travel is asked to jump).

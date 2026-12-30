@@ -1,11 +1,17 @@
 /* Animation: each track moves one parameter around its slider value. t runs from 0 to 1 over the loop. */
 const MOTIONS = {
-  flow: ['Travel', 'Moves forward without ever turning back, and loops'],
+  flow: ['Flow', 'Moves forward without ever turning back, and loops'],
+  travel: ['Travel', 'Goes from one value to another, once: to bring something in, or take it away. The loop then starts again'],
   swing: ['Swing', 'Goes to both sides of the value'],
   pulse: ['Pulse', 'Jumps by the amount, then returns'],
   wander: ['Wander', 'Drifts irregularly, and loops'],
   sweep: ['Sweep', 'Goes straight to value + amount, then starts again']
 };
+/* Travel: where a track is between its two ends. The last of `frames` frames is exactly the end. */
+const travelAt = (tr, t, frames) => tr.from + (tr.to - tr.from) * Math.min(1, (t * tr.n % 1) / Math.max(0.01, 1 - tr.n / frames));
+/* First ends of a Travel: right across for a slider that goes below zero, otherwise from nothing to the slider's value. */
+const travelReach = spec => 2 * Math.max(Math.abs(spec[1]), Math.abs(spec[2]));
+const travelEnds = (spec, value) => spec[1] < 0 ? { from: -travelReach(spec), to: travelReach(spec) } : { from: 0, to: value || spec[2] };
 const waveOf = (motion, t, times) => {
   const a = Math.PI * 2 * t * times;
   if (motion === 'swing') return Math.sin(a);

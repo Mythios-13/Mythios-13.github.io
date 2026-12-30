@@ -8,6 +8,7 @@ const TUTORIALS = [
 //   @slider name "Label" min max default step unit     (step and unit are optional)
 //   @toggle name "Label" on|off
 //   @color  name "Label" #rrggbb
+//   @text   name "Label" "First text"            (draw it with ctx.text)
 //   @start light 40 softness 10            (first positions of the built-in sliders)
 // Read them as ctx.params.name. Sliders can be animated with their wave button.
 //

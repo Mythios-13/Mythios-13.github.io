@@ -173,7 +173,19 @@ class Renderer {
   setCustomShader(code, settings) {
     const next = this.compile(GLSL.quad, GLSL.userField(code, settings));
     if (this.programs.user) this.gl.deleteProgram(this.programs.user.p);
-    this.programs.user = next; this.userCode = code;
+    this.programs.user = next; this.userCode = code; this.userTypes = Object.fromEntries(settings.map(s => [s.key, s.type]));
+    for (const t of Object.values(this.words || {})) this.gl.deleteTexture(t.tex); this.words = {};
+  }
+  /* A text setting of a shader as a texture: letters white on black, on one line. Drawn again only when it changes. */
+  wordTexture(name, text) {
+    const gl = this.gl, was = this.words[name]; if (was?.text === text) return was.tex; if (was) gl.deleteTexture(was.tex);
+    const c = new OffscreenCanvas(8, 8), g = c.getContext('2d'), font = px => `700 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    g.font = font(100); const wide = g.measureText(text).width / 100, px = Math.min(400, Math.floor(Math.min(4096, this.maxSize) / (wide + 0.5)));
+    c.width = Math.max(1, Math.round((wide + 0.5) * px)); c.height = Math.round(1.5 * px); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+    g.font = font(px); g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(text, c.width / 2, c.height / 2 + 0.35 * px);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.words[name] = { text, tex }; return tex;
   }
   use(prog, values) {
     const gl = this.gl; gl.useProgram(prog.p); let unit = 0;
@@ -206,7 +218,7 @@ class Renderer {
   drop(name) {
     const s = this.sets[name]; if (!s) return;
     for (const t of s.all) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fbo); }
-    for (const k of ['baseTex', 'inkTex']) if (s[k]) this.gl.deleteTexture(s[k]);
+    for (const k of ['baseTex', 'inkTex', 'wordTex']) if (s[k]) this.gl.deleteTexture(s[k]);
     delete this.sets[name];
   }
   setPalette(rgb) {
@@ -214,12 +226,12 @@ class Renderer {
     const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.lut);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 1, gl.RGBA, gl.FLOAT, this.core.gradient(rgb));
   }
-  picture(set, slot, data) {
+  picture(set, slot, data, [x, y, w, h] = [0, 0, set.w, set.h]) {
     const gl = this.gl;
     if (set[slot]) { gl.deleteTexture(set[slot]); set[slot] = null; }
     if (!data) return;
     set[slot] = this.texture(set.w, set.h, gl.SRGB8_ALPHA8);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, set.w, set.h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
   }
   drawStrokes(set, dst, scale, scene) {
     const gl = this.gl, f = scene.form;
@@ -260,10 +272,11 @@ class Renderer {
           else g = this.core.trace(scene.trace, scene.seed, [w / scale, h / scale, f.flows, f.freq, f.length, f.width, f.warp / 100, f.spread / 100, f.evolve, drift, loop, f.pulse / 100, f.bursts]);
           this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
         }
-        if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); set.jsId = scene.custom.id; }
+        if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); this.picture(set, 'wordTex', js.words, js.wordsAt); set.jsId = scene.custom.id; }
         if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
         else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
         this.drawStrokes(set, dst, scale, scene);
+        if (js && set.wordTex) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.wordTex }, dst); gl.disable(gl.BLEND); }
       } else {
         const user = scene.kind === 'custom' && this.programs.user;
         const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
@@ -276,7 +289,7 @@ class Renderer {
           }
         }
         const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
-        const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
+        const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = this.userTypes[k] === 'text' ? this.wordTexture(k, v) : typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
         this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
       }
       keys.ink = inkKey; keys.blur = null; keys.tape = null;

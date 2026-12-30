@@ -1,4 +1,3 @@
-
 ---
 name: lumen-custom-code
 description: Write custom code for Lumen, the browser generator of abstract wallpapers, transparent overlays and looping videos. Use when someone asks for a Lumen custom style, snippet, algorithm or shader, wants to animate one, give it its own sliders or sound, or needs a Lumen snippet fixed.
@@ -35,6 +34,7 @@ Comment lines anywhere in the code create controls in the panel "From your code"
 // @slider name "Label" min max default step unit
 // @toggle name "Label" on
 // @color name "Label" #ff8800
+// @text name "Label" "First text"
 // @controls flows frequency evolve
 // @start light 0 opacity 100
 ```
@@ -43,6 +43,7 @@ Comment lines anywhere in the code create controls in the panel "From your code"
 - `name` is a plain identifier: letters, digits and `_`, starting with a letter. **Many short, obvious names are reserved**: check it against [Reserved names](#reserved-names) before you use it.
 - At most 40 settings. Offer 3 to 8 that change the picture clearly, with defaults that already look good.
 - The person can type values beyond `min` and `max`, and can animate any slider. Clamp what could break or freeze the code, and round counts.
+- `@text` gives a field where the person types one line, up to 200 characters. It may be empty, or much longer than your example: make it fit. See [Text](#text).
 - `@controls` picks the built-in Form sliders to show. List only those the code really uses. Without this line, all are shown. Its names are `flows frequency traceLength strokeWidth warp spread evolve light softness opacity`. Keep `evolve` if you use it: a hidden slider is not animated.
 
 - `@start` gives the first positions of built-in Form sliders for this code: names and numbers in pairs, with the names of `@controls` and the numbers the sliders show (`warp 150` is 150%). The person can still move them. Use it when the picture needs it; it cannot set the effects, the palette or the loop.
@@ -52,10 +53,11 @@ Comment lines anywhere in the code create controls in the panel "From your code"
 | `@slider size` | `ctx.params.size`, a number | `size`, a `float` |
 | `@toggle grid` | `ctx.params.grid`, `true` or `false` | `grid`, a `bool` |
 | `@color tint` | `ctx.params.tint`, `[r, g, b]` from 0 to 255 | `tint`, a `vec3` in linear light |
+| `@text words` | `ctx.params.words`, a string for `ctx.text` | `words`, a `sampler2D` for `textInk` and `textRatio` only |
 
 ### Reserved names
 
-A `@slider`, `@toggle` or `@color` with one of these names stops the snippet with `the name "..." is reserved`. Capital letters count: `scanlines` is refused, `scanLines` is accepted.
+A `@slider`, `@toggle`, `@color` or `@text` with one of these names stops the snippet with `the name "..." is reserved`. Capital letters count: `scanlines` is refused, `scanLines` is accepted.
 
 **In both languages:**
 
@@ -63,7 +65,7 @@ A `@slider`, `@toggle` or `@color` with one of these names stops the snippet wit
 flows  frequency  traceLength  strokeWidth  warp  spread  evolve  light  softness  opacity
 glow  shine  grain  scanlines  scanlineGap  blur  chroma  vignette  baseDarkness  alpha
 image  main  uv  outColor  pal  noise  noiseLoop  drifting  fbm  rot  hash2  hash3  pcg3
-corner  slab  PI  TAU
+corner  slab  PI  TAU  textInk  textRatio
 ```
 
 Also refused: names that start with `u` and a capital letter (`uSpeed`), or with `gl_`, or that contain `__`.
@@ -235,10 +237,17 @@ The person can animate any slider, yours included. The code receives the value a
 | Pulse | `value + a * ((1 - cos(TAU * n * T)) / 2)^3` |
 | Wander | an irregular path that returns to the start |
 | Sweep | `value + a * fract(n * T)`, which jumps back unless it lands on an equivalent value, such as a full turn |
+| Travel | goes straight from a start to an end, both chosen by the person, then jumps back to the start |
 
-### Evolve and "Travel"
+**Things that come in or go away.** Travel does not close the loop, on purpose: it is for a title that arrives, a shape that fades out, a camera that passes. Its ends reach twice the largest value of the slider, so -200% to 200% for a slider from -100 to 100. Do not animate an entrance with the clock: give a slider for it, and tell the person to press its wave and choose Travel.
 
-At first, Evolve is animated with Travel: during the loop it advances by a whole number of units (2 by default), then starts again.
+- **Position:** `// @slider across "Across" -100 100 0 1 %`, where 0 is in place and 100 is one full picture away. Do not clamp it.
+- **Presence:** `// @slider reveal "Reveal" 0 100 100 1 %`, where 0 shows nothing and 100, the default, is complete. Clamp it to 0 and 100 in the code.
+- When stopped, the picture uses the slider's own value: keep defaults that look finished.
+
+### Evolve and "Flow"
+
+At first, Evolve is animated with Flow: during the loop it advances by a whole number of units (2 by default), then starts again.
 
 - **GLSL:** `noise(vec2)` and `fbm` already include Evolve and loop without a seam. Prefer them. `noise(vec3)` does not move and does not loop by itself.
 - **Anywhere else**, use it only through `sin(TAU * k * evolve + phase)` or `cos`, with `k` whole. Used directly as a position, it jumps at the end of the loop.
@@ -267,6 +276,15 @@ At first, Evolve is animated with Travel: during the loop it advances by a whole
 
 A color is `[r, g, b]`, `'#rrggbb'`, or **a number from 0 to 1 along the palette**, smoothly mixed. Prefer the number: the picture then follows any palette. See [Colors and palette](#colors-and-palette).
 
+**Text**
+
+| | |
+|---|---|
+| `ctx.text(text, x, y, size, color, alpha, align, font)` | one line; `y` is the middle of the capitals, `size` the size of the letters in pixels |
+| `ctx.textWidth(text, size, font)` | its width in pixels |
+
+`align` is `'center'` (default), `'left'` or `'right'`. `font` mixes a weight (`light`, `regular`, `bold`), a family (`sans`, `serif`, `mono`) and `italic`: `'bold sans'` by default. See [Text](#text).
+
 **Noise and helpers**
 
 | | |
@@ -278,7 +296,7 @@ A color is `[r, g, b]`, `'#rrggbb'`, or **a number from 0 to 1 along the palette
 
 **Pixels: slow, about 2 million at a time.** `ctx.base.data` is the background and `ctx.ink.data` the drawing: RGBA bytes, row by row, index `(y * ctx.w + x) * 4`. Reading `ctx.ink.data` turns the lines and dots drawn so far into pixels. There are also `ctx.makeBuffer(w, h)`, `ctx.boxBlur(buffer, radius)`, `ctx.compositeOver`, `ctx.compositeGlow`, `ctx.compositeScreen` (each `(to, from, strength)`), `ctx.stampCircle(buffer, x, y, r, rgb, alpha)` and `ctx.stampSegment(buffer, x0, y0, x1, y1, r, rgb, alpha)`. `draw` may return `{ base, ink }` made with `makeBuffer`.
 
-**Order of layers, fixed:** `ctx.base`, then `ctx.ink` pixels, then all lines and paths, then all dots. Within lines, and within dots, the last drawn is on top. For depth, collect dots in an array, sort it, then draw. A line can never cover a dot.
+**Order of layers, fixed:** `ctx.base`, then `ctx.ink` pixels, then all lines and paths, then all dots, then all texts. Within lines, and within dots, the last drawn is on top. For depth, collect dots in an array, sort it, then draw. A line can never cover a dot, and nothing covers a text.
 
 **Random numbers in order.** Draw the same numbers for an object whether it is shown or not, and never inside a condition that changes with time. Otherwise objects jump when a slider moves:
 
@@ -312,6 +330,8 @@ WebGL 2, GLSL ES 3.00, high precision. Define `vec4 image(vec2 uv, vec2 p)` and 
 | `noise(vec2)`, `fbm(vec2, int octaves)` | around 0, seeded, moving and looping by themselves |
 | `noise(vec3)` | around 0, seeded only if you add `uSeed`, still |
 | `hash2(vec2 cell)`, `hash3(vec3 cell)` | random numbers, 0 to 1, one set per whole cell |
+| `textInk(words, q)` | for a `@text words`: 1 inside the letters, 0 outside. `q` is centred on the line, in letter sizes: `(p - place) / size` |
+| `textRatio(words)` | length of the line for letters of size 1; 0 when it is empty |
 | `rot(angle)` | `mat2` rotation: `rot(a) * p` |
 | `uSeed` | `x`, `y`, `z` from 0 to 100, `w` from 0 to 1 |
 | `uSize`, `uTime`, `PI`, `TAU` | size in pixels, clock, constants |
@@ -336,6 +356,43 @@ vec4 image(vec2 uv, vec2 p) {
 }
 ```
 
+## Text
+
+Declare a `@text`, so that the person can change the words. Letters use the fonts of the computer: they can differ a little from one machine to another.
+
+- Make it fit: measure the line, and reduce the size if it is wider than the picture.
+- In JavaScript, texts cover what is under them. Light mix, Softness and Opacity do not change them.
+- For letters that move one by one, draw them separately, placed with `ctx.textWidth` of what comes before.
+
+```js
+// @text words "Text" "HELLO"
+// @slider letterSize "Letter size" 20 500 200 1
+// @slider across "Across" -100 100 0 1 %
+// @controls opacity
+function draw(ctx) {
+  var p = ctx.params, size = p.letterSize * ctx.unit, wide = ctx.textWidth(p.words, size);
+  if (wide > ctx.w * 0.9) size *= ctx.w * 0.9 / wide;                        // always fits
+  for (var i = 0; i < 40; i++) ctx.dot(ctx.rng() * ctx.w, ctx.rng() * ctx.h, (20 + 60 * ctx.rng()) * ctx.unit, ctx.rng(), 0.2, 1);
+  ctx.text(p.words, ctx.w / 2 + p.across / 100 * ctx.w, ctx.h / 2, size, 1);
+}
+```
+
+```glsl
+// @text words "Text" "HELLO"
+// @slider letterSize "Letter size" 0.02 0.6 0.25 0.01
+// @slider reveal "Reveal" 0 100 100 1 %
+// @controls evolve warp
+vec4 image(vec2 uv, vec2 p) {
+  float room = 0.9 * uSize.x / min(uSize.x, uSize.y);                        // width of the picture in p
+  float size = min(letterSize, room / max(textRatio(words), 0.01));          // always fits
+  vec2 q = p / max(size, 0.001);
+  float ink = textInk(words, q + 0.05 * uWarp * vec2(noise(p * 6.0), noise(p * 6.0 + 9.0)));
+  float edge = (reveal / 100.0 * 1.2 - 0.1 - 0.5) * (textRatio(words) + 0.4);
+  ink *= 1.0 - smoothstep(edge - 0.1, edge + 0.1, q.x);                      // uncovered from the left
+  return vec4(mix(pal(0.15 + 0.1 * noise(p)) * 0.3, pal(uv.x) * 1.3, ink), 1.0);
+}
+```
+
 ## Sound
 
 A snippet may define `function sound(ctx)`. Lumen calls it **once for the whole loop**; it places sounds in time. They are heard with Play and are in the MP4. Add sound when the person asks for it, or offer it when the picture has clear events.
@@ -354,7 +411,7 @@ Times run from 0 to 1 like `ctx.time`, and wrap: a sound that passes the end goe
 | `ctx.pitch('A4')` | hertz; a pitch may be given as a name (`'F#3'`, `'Bb2'`) or in hertz |
 | `ctx.space(amount)` | echo of the room, 0 to 1; 0.25 if not called |
 | `ctx.wave(function (seconds, time) { return v; })` | your own wave: a number from -1 to 1, or `[left, right]`, called 48000 times per second |
-| `ctx.paramsAt(time)` | the settings at a moment of the loop, when sliders are animated; `ctx.params` holds them at time 0 |
+| `ctx.paramsAt(time)` | the settings at a moment of the loop, when sliders are animated; `ctx.params` holds them at time 0, so a volume that starts at 0 with Travel must be read here |
 
 Also present, as in `draw`: `params`, `duration`, `w`, `h`, `unit`, `palette`, `rng`, `fbm`, `valueNoise`, `lerp`, and `ctx.loopNoise(x, y, seed, speed, time)` with the time given.
 
@@ -427,6 +484,7 @@ Blur, glow, chromatic aberration, backdrop, exposure, saturation, hue, contrast,
 | Message or symptom | Usual cause |
 |---|---|
 | `Line 3: a slider needs three numbers` | the order is `min max default` |
+| `the first text goes between quotes` | `// @text words "Label" "First text"` |
 | `Define a function named draw(ctx)` | another name, or code written outside the function only |
 | `the name "..." is reserved` | see [Reserved names](#reserved-names): rename it in the declaration and everywhere in the code |
 | `'x' : undeclared identifier` | the setting is not declared, or `ctx.` was used in GLSL |
@@ -443,9 +501,9 @@ Blur, glow, chromatic aberration, backdrop, exposure, saturation, hue, contrast,
 ## Before you answer
 
 1. Does the picture at time 0 look finished?
-2. Is every movement a whole number of turns, or a noise that loops?
+2. Is every movement a whole number of turns, or a noise that loops? Is an entrance or an exit a slider for Travel?
 3. Does it hold at 1080 x 1920 and at 3840 x 2160?
-4. Do colors come from the palette, or from a declared `@color`? Does it still read with two colors, and with a palette in another order?
+4. Do colors come from the palette, or from a declared `@color`? If there is text, is it a `@text` that fits when long and works when empty? Does it still read with two colors, and with a palette in another order?
 5. Is no setting named with a [reserved name](#reserved-names), and does each one change something visible, at its minimum and maximum too?
 6. If there is sound, does each one match something seen, and is it pleasant after ten repeats?
 7. Is the code complete, and in one language (with `@sound` as the only exception)?

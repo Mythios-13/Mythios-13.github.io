@@ -99,8 +99,8 @@ function valuesAt(t, moving = loops()) {
   if (moving) for (const [k, tr] of Object.entries(state.anim.tracks)) {
     const spec = specOf(k); if (!spec || (FORM[k] && !use.includes(k))) continue;
     if (tr.m === 'flow') { loop = Math.max(2, Math.min(64, Math.round(Math.abs(tr.amp)))); drift = (tr.amp < 0 ? (1 - t) % 1 : t % 1) * loop; continue; }
-    const own = k.startsWith('my:'), box = own ? my : FORM[k] ? f : fx, name = own ? k.slice(3) : k, base = box[name]; let v = base + tr.amp * waveOf(tr.m, t, tr.n);
-    if (spec[1] >= 0 && base >= spec[1]) v = Math.max(v, spec[1]);
+    const own = k.startsWith('my:'), box = own ? my : FORM[k] ? f : fx, name = own ? k.slice(3) : k, base = box[name]; let v = tr.m === 'travel' ? travelAt(tr, t, frameCount()) : base + tr.amp * waveOf(tr.m, t, tr.n);
+    if (spec[1] >= 0 && (tr.m === 'travel' ? !own && k !== 'titleY' : base >= spec[1])) v = Math.max(v, spec[1]);
     box[name] = v;
   }
   return { form: f, fx, drift, loop, my };
@@ -141,7 +141,7 @@ let jsKey = '', jsBusy = false;
 function jsJob(w, h, sc) {
   const f = sc.form, x = sc.fx;
   return { w, h, time: sc.time, duration: state.anim.dur, my: sc.my, seed: sc.seed, alpha: state.alpha, code: state.custom.code, palette: state.palette.map(p => [1, 3, 5].map(i => parseInt(p.slice(i, i + 2), 16))),
-    params: { flows: f.flows, frequency: f.freq, traceLength: f.length, strokeWidth: f.width, warp: f.warp / 100, spread: f.spread / 100, evolve: f.evolve + sc.drift, glow: x.glow, shine: x.shine / 100, grain: x.grain / 100, scanlines: x.scan / 100, scanlineGap: x.scanGap, blur: x.blur, chroma: x.chroma, vignette: x.vignette / 100, baseDarkness: x.back / 100, alpha: state.alpha, ...Object.fromEntries(Object.entries(sc.my || {}).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])) } };
+    params: { flows: f.flows, frequency: f.freq, traceLength: f.length, strokeWidth: f.width, warp: f.warp / 100, spread: f.spread / 100, evolve: f.evolve + sc.drift, glow: x.glow, shine: x.shine / 100, grain: x.grain / 100, scanlines: x.scan / 100, scanlineGap: x.scanGap, blur: x.blur, chroma: x.chroma, vignette: x.vignette / 100, baseDarkness: x.back / 100, alpha: state.alpha, ...Object.fromEntries(Object.entries(sc.my || {}).map(([k, v]) => [k, declared().list.find(s => s.key === k)?.type === 'color' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])) } };
 }
 const jobKey = j => JSON.stringify([j.w, j.h, j.seed, j.alpha, j.code, j.palette, j.params.flows, j.params.frequency, j.params.traceLength, j.params.strokeWidth, j.params.warp, j.params.spread, j.params.evolve, j.time, j.duration, j.my]);
 async function requestJs(w, h, sc) {
@@ -193,21 +193,27 @@ function slider(key, spec, get, set) {
   sliders[key] = { box, show, tick, label, name, call };
   return box;
 }
-/* The controls under a slider while it is animated: motion, amount, times per loop. */
+/* The controls under a slider while it is animated: motion, amount, times per loop. Travel has two ends instead of an amount. */
 function trackRow(key, spec) {
   const [name, min, max, step, , unit = ''] = spec, wide = max - min, of = () => state.anim.tracks[key];
   const pick = el('select', {}, ...Object.entries(MOTIONS).filter(([m]) => m !== 'flow' || key === 'evolve').map(([m, [n, tip]]) => el('option', { value: m, textContent: n, title: tip })));
   const range = el('input', { type: 'range' }), num = el('input', { className: 'num', inputMode: 'decimal' }), times = el('button', { title: 'Times per loop' });
   pick.setAttribute('aria-label', name + ' motion'); range.setAttribute('aria-label', name + ' amount'); num.setAttribute('aria-label', name + ' amount, any value');
-  const row = el('div', { className: 'track', hidden: true }, pick, range, num, times);
+  const reach = travelReach(spec), range2 = el('input', { type: 'range', min: -reach, max: reach, step }), num2 = el('input', { className: 'num', inputMode: 'decimal' }), turn = el('button', { textContent: '⇅', title: 'Swap the two ends' }), second = [el('span', { textContent: 'to' }), range2, num2, turn];
+  range2.setAttribute('aria-label', name + ' end'); num2.setAttribute('aria-label', name + ' end, any value'); turn.setAttribute('aria-label', name + ': swap start and end');
+  const row = el('div', { className: 'track', hidden: true }, pick, range, num, times, ...second), first = () => of()?.m === 'travel' ? 'from' : 'amp';
   const changed = () => { show(); motionNote(); draw(); };
-  const show = () => { const t = of(); row.hidden = !t; if (!t) return; const flow = t.m === 'flow'; pick.value = t.m; pick.title = MOTIONS[t.m][1]; range.min = flow ? 2 : -wide; range.max = flow ? 16 : wide; range.step = flow ? 1 : step; range.value = t.amp; range.title = flow ? 'Distance per loop' : 'Amount'; if (document.activeElement !== num) num.value = tidy(t.amp) + (flow ? '' : unit); times.textContent = t.n + '×'; times.disabled = flow; };
-  pick.onchange = () => { const t = of(), was = t.m; t.m = pick.value; if (t.m === 'flow') t.amp = 2; else if (was === 'flow') t.amp = tidy(wide * 0.15) * 1; if (t.m === 'sweep' && unit === '°') t.amp = 360; changed(); commit(); };
-  range.oninput = () => { of().amp = +range.value; changed(); }; range.onchange = commit;
-  field(num, () => tidy(of()?.amp ?? 0) + (of()?.m === 'flow' ? '' : unit), v => { of().amp = v; changed(); commit(); });
+  const show = () => { const t = of(); row.hidden = !t; if (!t) return; const flow = t.m === 'flow', trip = t.m === 'travel'; for (const e of second) e.hidden = !trip; pick.value = t.m; pick.title = MOTIONS[t.m][1]; range.min = flow ? 2 : trip ? -reach : -wide; range.max = flow ? 16 : trip ? reach : wide; range.step = flow ? 1 : step; range.value = t[first()]; range.title = flow ? 'Distance per loop' : trip ? 'Start' : 'Amount'; range.setAttribute('aria-label', name + (trip ? ' start' : ' amount')); num.setAttribute('aria-label', name + (trip ? ' start' : ' amount') + ', any value'); if (document.activeElement !== num) num.value = tidy(t[first()]) + (flow ? '' : unit);
+    if (trip) { range2.value = t.to; range2.title = 'End'; if (document.activeElement !== num2) num2.value = tidy(t.to) + unit; } times.textContent = t.n + '×'; times.disabled = flow; };
+  pick.onchange = () => { const t = of(), was = t.m; t.m = pick.value; if (t.m === 'flow') t.amp = 2; else if (was === 'flow') t.amp = tidy(wide * 0.15) * 1; if (t.m === 'sweep' && unit === '°') t.amp = 360; if (t.m === 'travel' && t.from === undefined) Object.assign(t, travelEnds(spec, sliderValue(key))); changed(); commit(); };
+  range.oninput = () => { of()[first()] = +range.value; changed(); }; range.onchange = commit; range2.oninput = () => { of().to = +range2.value; changed(); }; range2.onchange = commit;
+  field(num, () => tidy(of()?.[first()] ?? 0) + (of()?.m === 'flow' ? '' : unit), v => { of()[first()] = v; changed(); commit(); });
+  field(num2, () => tidy(of()?.to ?? 0) + unit, v => { of().to = v; changed(); commit(); });
+  turn.onclick = () => { const t = of(); [t.from, t.to] = [t.to, t.from]; changed(); commit(); };
   times.onclick = () => { const n = [1, 2, 3, 4, 6, 8], t = of(); t.n = n[(n.indexOf(t.n) + 1) % n.length]; changed(); commit(); };
   return { row, show };
 }
+const sliderValue = k => k.startsWith('my:') ? myValues()[k.slice(3)] : FORM[k] ? form()[k] : state.fx[k];
 function toggleTrack(key) {
   const t = state.anim.tracks, spec = specOf(key);
   if (t[key]) delete t[key]; else { t[key] = key === 'evolve' ? { m: 'flow', amp: 2, n: 1 } : { m: spec[5] === '°' ? 'sweep' : 'swing', amp: spec[5] === '°' ? 360 : +tidy((spec[2] - spec[1]) * 0.15), n: 1 }; if (!playing) play(); }
@@ -227,9 +233,9 @@ const MOTION_SETS = {
 function setMotion(name) { state.anim.tracks = Object.fromEntries(Object.entries(MOTION_SETS[name] || {}).map(([k, [m, amp, n]]) => [k, { m, amp, n }])); for (const k in sliders) sliders[k].show(); motionNote(); if (name && !playing) play(); if (!name) stop(); draw(); commit(); }
 function motionNote() {
   const use = useOf(styleOf(state.style)), list = Object.entries(state.anim.tracks).filter(([k]) => sliders[k] && (FX_FLAT[k] || use.includes(k) || mySpec(k)));
-  const jumps = list.filter(([k, t]) => t.m === 'sweep' && !(specOf(k)[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
+  const jumps = list.filter(([k, t]) => t.m === 'travel' ? t.from !== t.to : t.m === 'sweep' && !(specOf(k)[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
   if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
-  $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of Sweep on: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
+  $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
 }
 function showTime() {
   $('scrub').value = time; $('scrub').style.setProperty('--at', `calc(${time * 100}% + ${7 - time * 14}px)`); $('clock').textContent = `${(time * state.anim.dur).toFixed(1)} / ${tidy(state.anim.dur)} s`; $('play').textContent = playing ? 'Pause' : 'Play';
@@ -434,11 +440,12 @@ function buildMine() {
       if (s.type === 'slider') return slider('my:' + s.key, s.spec, () => myValues()[s.key], v => set(s.key, v));
       const id = 'my-' + s.key, label = el('label', { className: 'label', htmlFor: id, textContent: s.name }), row = el('div', { className: 'row' }, label); row.dataset.key = s.key;
       if (s.type === 'color') { const c = el('input', { type: 'color', id }); c.addEventListener('input', () => { set(s.key, c.value); draw(); }); c.addEventListener('change', commit); row.append(c); }
+      else if (s.type === 'text') { const c = el('input', { type: 'text', id, maxLength: 200, spellcheck: false }); c.addEventListener('input', () => { set(s.key, c.value); draw(); }); c.addEventListener('change', commit); row.append(c); }
       else { const b = el('button', { id, onclick: () => { set(s.key, !myValues()[s.key]); buildMine(); draw(); commit(); } }); row.append(b); }
       return row;
     }));
   }
-  const v = myValues(); for (const row of box.querySelectorAll('.row')) { const x = row.lastChild, y = v[row.dataset.key]; if (x.type === 'color') x.value = y; else { x.textContent = y ? 'On' : 'Off'; x.setAttribute('aria-pressed', y); } }
+  const v = myValues(); for (const row of box.querySelectorAll('.row')) { const x = row.lastChild, y = v[row.dataset.key]; if (x.tagName === 'INPUT') x.value = y; else { x.textContent = y ? 'On' : 'Off'; x.setAttribute('aria-pressed', y); } }
 }
 function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (own && !state.seen.includes(id)) { state.seen.push(id); state.palette = presetColors(own); syncPalette(); thumbsSoon(); } syncStyle(); if (id === 'custom') { refreshCustomShader(); openEditor(); } draw(); commit(); }
 function syncStyle() {

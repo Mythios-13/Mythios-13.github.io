@@ -49,16 +49,16 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minma
 .slider .wave { width: 24px; height: 22px; padding: 0; background: none; color: #85827a; font: 15px/1 var(--mono); } .slider .wave:hover { color: var(--text); background: var(--well); }
 .slider .wave[aria-pressed=true] { background: var(--text); color: #171716; }
 .slider .live { grid-area: 1 / 2; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: #fff; pointer-events: none; z-index: 1; position: relative; }
-.track { display: grid; grid-template-columns: 82px 1fr 52px 24px; align-items: center; gap: 8px; height: 28px; margin-bottom: 5px; border-radius: 6px; background: #242421; box-shadow: -6px 0 0 #242421, 6px 0 0 #242421; }
+.track { display: grid; grid-template-columns: 82px 1fr 52px 24px; align-items: center; column-gap: 8px; grid-auto-rows: 28px; margin-bottom: 5px; border-radius: 6px; background: #242421; box-shadow: -6px 0 0 #242421, 6px 0 0 #242421; }
 .track select { width: 82px; height: 22px; padding: 0 2px; border: 0; border-radius: 5px; background: var(--well); color: inherit; font: inherit; font-size: 12px; }
-.track .num { height: 22px; padding: 0 4px; text-align: right; width: 100%; } .track button { width: 24px; height: 22px; padding: 0; font-size: 12px; }
+.track span { text-align: right; color: var(--dim); font-size: 12px; } .track .num { height: 22px; padding: 0 4px; text-align: right; width: 100%; } .track button { width: 24px; height: 22px; padding: 0; font-size: 12px; }
 .track input[type=range]::-webkit-slider-runnable-track { background: #45443f; } .track input[type=range]::-moz-range-track { background: #45443f; }
 :is(#tapeGroup, #titleGroup) .row > input:not([type=color]), :is(#tapeGroup, #titleGroup) select { flex: 1; width: 0; min-width: 0; } #tapeGroup .chips { margin-top: 10px; }
 :is(#tapeGroup, #titleGroup) select { height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--well); color: inherit; font: inherit; } #tColor { width: 56px; padding: 3px; }
 #sNote { margin-top: 6px; color: var(--dim); font-size: 12px; } #sNote:empty { display: none; }
 #mName { margin-top: 8px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
 #drop { position: absolute; inset: 12px; z-index: 4; display: grid; place-items: center; border: 2px dashed var(--text); border-radius: 12px; background: rgb(18 18 17 / .85); font-size: 18px; pointer-events: none; }
-#myGroup input[type=color] { width: 56px; padding: 3px; } #myGroup .row .label { flex: 1; }
+#myGroup input[type=color] { width: 56px; padding: 3px; } #myGroup .row .label { flex: 1; } #myGroup .row:has(input[type=text]) .label { flex: 0 0 82px; } #myGroup input[type=text] { flex: 1; width: 0; min-width: 0; }
 #glyphRow input { flex: 1; width: 0; }
 #notice { position: absolute; left: 50%; bottom: 96px; translate: -50% 8px; max-width: 80%; padding: 8px 14px; border-radius: 8px; background: var(--text); color: #171716; opacity: 0; pointer-events: none; transition: opacity .15s, translate .15s; }
 #notice.on { opacity: 1; translate: -50% 0; }
