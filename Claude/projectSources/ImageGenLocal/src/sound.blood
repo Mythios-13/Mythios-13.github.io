@@ -1,0 +1,93 @@
+/// Sound from a worn cassette, following the same accidents as the picture.
+namespace lumen
+
+/// Values per control step: tearing, rolling, colour loss, dropout storm, tracking band.
+const CONTROLS: u64 = 5
+
+@overflow(wrap)
+fn scramble(a: u32, b: u32) -> f32 {
+    let h = (a * 0x9e37_79b1) ^ (b * 0x85eb_ca77)
+    h = (h ^ (h >> 15)) * 0x2c1b_3c6d
+    h = (h ^ (h >> 12)) * 0x297a_2d39
+    ((h ^ (h >> 15)) >> 8).to_f32() / 16777216.0
+}
+
+/// A sine that repeats a whole number of times over the loop, so the loop closes.
+fn hum(i: u64, n: u64, repeats: f32) -> f32 {
+    std.f32.sin(((i * whole(repeats).to_u64()) % n).to_f32() / n.to_f32() * TAU)
+}
+
+/// Plays one channel of a loop, `src`, through the tape. `ctl` spreads evenly over the loop.
+/// `sfx` is the strength of the accidents, `wear` the age of the tape and `crackle` the level of
+/// its clicks, all around 0 to 1.
+pub fn tape_sound(src: [f32], ctl: [f32], rate: f32, sfx: f32, wear: f32, crackle: f32, seed: u32, channel: u32, mut out: [f32]) {
+    let n = src.len()
+    let steps = ctl.len() / CONTROLS
+    if n < 2 || steps == 0 || out.len() < n { return }
+    let length = n.to_f32() / rate
+    // The end of the loop is played first, unheard, so every filter starts where it will finish.
+    let lead = std.num.min(n, 24000)
+    let block = std.num.max((rate * 0.045).to_u64(), 1)
+    let rng = Rng { state: seed ^ (channel * 7919 + 17) }
+    let now: [f32; 5] = [0.0; 5]
+    let slow: f32 = 0.0
+    let low: f32 = 0.0
+    let low2: f32 = 0.0
+    let gate: f32 = 1.0
+    let pop: f32 = 0.0
+    let click: f32 = 0.0
+    let thump: f32 = 0.0
+    let calm = true
+    let last: f32 = 0.0
+    for j in 0..lead + n {
+        let i = (n - lead + j) % n
+        let c = i * steps / n * CONTROLS
+        let peak: f32 = 0.0
+        for k in 0..5u64 {
+            now[k] += (ctl[c + k] - now[k]) * 0.003
+            if k < 4 { peak = std.f32.max(peak, ctl[c + k]) }
+        }
+        let tear = now[0] * sfx
+        let roll = now[1] * sfx
+        let dull = now[2] * sfx
+        let storm = now[3] * sfx
+        let band = now[4] * sfx
+        slow += (tear + roll * 0.5 + storm * 0.35 - slow) * 0.0005
+
+        // Uneven speed: slow wow, fast flutter, and a lurch when the picture tears.
+        let wow = 0.0013 * (1.0 + hum(i, n, length * 0.55)) + 0.00008 * (1.0 + hum(i, n, length * 7.3))
+        let late = rate * (wow * (0.3 * wear + 0.7 * sfx) + slow * (0.016 + 0.009 * hum(i, n, length * 5.1)))
+        let whole_late = std.f32.floor(late)
+        let part = late - whole_late
+        let at = (i + n - whole_late.to_u64() % n) % n
+        let x = src[at] * (1.0 - part) + src[(at + n - 1) % n] * part
+
+        let shut = std.f32.min(std.f32.max(dull, std.f32.max(storm * 0.7, tear * 0.5)), 1.0)
+        let w = TAU * (17000.0 - 9500.0 * std.f32.min(wear, 1.2)) * (1.0 - 0.92 * shut) / rate
+        low += (x - low) * w / (1.0 + w)
+        low2 += (low - low2) * w / (1.0 + w)
+        let b = (i / block).to_u32()
+        let cut = scramble(b, seed) < storm * 0.6 + tear * 0.35
+        gate += ((if cut { 0.08 } else { 1.0 }) - gate) * 0.012
+        let y = low2 * gate / (1.0 + low2.abs() * 0.3 * wear)
+
+        let white = rng.next() * 2.0 - 1.0
+        y += (white - last * 0.6) * 0.011 * wear
+        last = white
+        let open: f32 = if scramble(b / 2 + 9000, seed) < 0.6 { 1.0 } else { 0.25 }
+        y += white * (storm * 0.17 + tear * 0.09 + band * 0.05) * open
+        if rng.next() < storm * 0.004 + tear * 0.0018 + band * 0.0007 + wear * 0.00001 { pop = if white > 0.0 { 1.0 } else { -1.0 } }
+        pop *= 0.85
+        // Rounded off, so a click sounds like dust on tape and not like a digital error.
+        click += (pop - click) * 0.28
+        y += click * 0.5 * crackle
+        let field = fract((i % (rate / 59.94).to_u64()).to_f32() / (rate / 59.94))
+        y += (if field < 0.12 { 1.0 } else { -0.136 }) * (roll * 0.17 + 0.0025 * wear)
+        if peak > 0.12 && calm { thump = 1.0 }
+        calm = peak < 0.04
+        thump *= 0.99965
+        y += hum(i, n, length * 62.0) * thump * 0.30 * std.f32.min(sfx, 1.0)
+
+        if j >= lead { out[i] = if y.abs() < 0.8 { y } else { (if y < 0.0 { -1.0 } else { 1.0 }) * (0.8 + 0.2 * std.f32.tanh((y.abs() - 0.8) / 0.2)) } }
+    }
+}

@@ -6,7 +6,7 @@ const DOTS = '0000000000 00005f0000 0007000700 147f147f14 242a7f2a12 2313086462 
 const MARKS = { '\u0301': [[3, -3], [2, -2]], '\u0300': [[1, -3], [2, -2]], '\u0302': [[2, -3], [1, -2], [3, -2]], '\u0308': [[1, -2], [3, -2]], '\u0303': [[1, -2], [2, -3], [3, -2]], '\u030a': [[2, -3], [2, -2]], '\u0327': [[2, 7], [1, 8]] };
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DATE_STYLES = { us: 'DEC. 24 1998', eu: '24.12.1998', iso: '1998-12-24', short: "24 DEC '98" };
-const TAPE = { footage: 'waves', status: 'REC', caption: '', date: '1998-12-24', time: '23:47:05', dateStyle: 'us', h12: true, runs: true, showDate: true, showTime: true, counter: true, battery: true, frame: true, color: '#ffffff', fit: 'fill' };
+const TAPE = { footage: 'waves', status: 'REC', caption: '', date: '1998-12-24', time: '23:47:05', dateStyle: 'us', h12: true, runs: true, showDate: true, showTime: true, counter: true, battery: true, frame: true, color: '#ffffff', fit: 'fill', original: true, tapeSound: false };
 
 /* What the viewfinder says after `seconds` of recording. */
 function tapeText(tape, seconds) {
@@ -56,7 +56,7 @@ function tapeMotion(t, dur, f, seed) {
   /* Slower also means rarer: an accident lasts a little longer, and the calm between two grows much more. */
   const pace = Math.max(f.pace, 0) / 100, hold = pace < 1 ? Math.sqrt(Math.max(pace, 0.04)) : 1, start = 0.2 * hold + f.evolve, slots = pace ? Math.max(1, Math.round(dur / 1.4 * pace)) : 0, first = Math.floor(start), place = start + t * slots, a = Math.PI * 2 * t, c = Math.max(1, Math.round(dur / 4)), s = f.shake / 100;
   return {
-    uPhase: place - Math.floor(place), uSlot: slots ? first + (Math.floor(place) - first) % slots : first, uHold: hold, uBeat: Math.floor(t * dur * 24 * pace + 1e-6) + Math.floor(f.evolve * 24), uTick: Math.floor(t * dur * 24 + 1e-6) + Math.floor(f.evolve * 24),
+    uPhase: place - Math.floor(place), uSlot: slots ? first + (Math.floor(place) - first) % slots : first, uHold: hold, uAccident: [...dice(slots ? first + (Math.floor(place) - first) % slots : first, 3, 5 + (seed & 255) / 2.56 * 97), 0], uBeat: Math.floor(t * dur * 24 * pace + 1e-6) + Math.floor(f.evolve * 24), uTick: Math.floor(t * dur * 24 + 1e-6) + Math.floor(f.evolve * 24),
     uRoll: (((seed >>> 8 & 255) / 256 + t * (pace ? Math.max(1, Math.round(dur / 6 * pace)) : 0) + f.evolve * 0.3) % 1 + 1) % 1,
     uShake: [0.013 * s * (Math.sin(a * c + 1) + 0.5 * Math.sin(a * (2 * c + 1) + 2)), 0.016 * s * (Math.sin(a * c + 4) + 0.5 * Math.sin(a * (3 * c + 1)))],
     tTrack: f.track / 100, tGlitch: f.glitch / 100, tJitter: f.jitter / 100, tBleed: f.bleed / 100, tWear: f.wear / 100, tHead: f.head / 100, tFade: f.faded / 100, tShake: s
@@ -66,7 +66,7 @@ function tapeMotion(t, dur, f, seed) {
 FIELDS.blue = `vec4 field(vec2 p){ return vec4(0.004, 0.012, 0.62, 1.0); }`;
 
 GLSL.tape = () => HEAD + FIELD_LIB + `
-uniform sampler2D uFoot, uOsd; uniform vec2 uShake;
+uniform sampler2D uFoot, uOsd; uniform vec2 uShake; uniform vec4 uAccident;
 uniform float uTick, uBeat, uHold, uPhase, uSlot, uRoll, tTrack, tGlitch, tJitter, tBleed, tWear, tHead, tFade, tShake;
 const mat3 TO = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
 const mat3 FROM = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
@@ -79,7 +79,7 @@ vec4 shot(vec2 p){
 }
 void main(){
   vec2 st = vec2(uv.x, 1.0 - uv.y); float sh = min(uSize.x, uSize.y), wide = sh / uSize.x, line = floor(st.y * uSize.y / sh * 480.0), y = st.y;
-  vec3 r = dice(line, uBeat, 1.0), g = dice(uSlot, 3.0, 5.0), beat = dice(uBeat, 8.0, 9.0);
+  vec3 r = dice(line, uBeat, 1.0), g = uAccident.xyz, beat = dice(uBeat, 8.0, 9.0);
   /* One possible accident per slot of time: tearing, rolling, colour loss or a storm of dropouts. */
   float when = uPhase / uHold, on = step(g.x, tGlitch * 1.1 - 0.02) * smoothstep(0.0, 0.05, when) * (1.0 - smoothstep(0.3 + 0.4 * g.z, 0.36 + 0.4 * g.z, when));
   float amp = on * (0.45 + 0.55 * beat.x) * (0.5 + tGlitch); int kind = int(g.y * 4.0);

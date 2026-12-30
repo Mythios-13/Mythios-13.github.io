@@ -104,11 +104,19 @@ test "the mp4 index points at every chunk" {
     let info: [u32; 9] = [1920, 1080, 30000, 1000, 0, 1, 1, 1, 0]
     let codec: [u8; 4] = [1, 100, 0, 40]
     let out: Vec<u8> = Vec.filled(4000, 0)
-    let n = mp4_head(info, sizes, keys, times, codec, mut out)
+    let n = mp4_head(info, sizes, keys, times, codec, [], [], [], [], mut out)
     assert n > 500 && out[n - 4] == 'm' && out[n - 1] == 't'
     assert out[n - 5].to_u64() + out[n - 6].to_u64() * 256 == 708
+    let sound: [u32; 5] = [48000, 2, 0, 1024, 2112]
+    let packets: [u32; 5] = [7, 7, 7, 7, 7]
+    let groups: [u32; 3] = [2, 0, 3]
+    let m = mp4_head(info, sizes, keys, times, codec, sound, packets, groups, codec, mut out)
+    assert m > n + 400
+    assert out[m - 5].to_u64() + out[m - 6].to_u64() * 256 == 743
+    let wrong: [u32; 3] = [2, 0, 4]
+    assert mp4_head(info, sizes, keys, times, codec, sound, packets, wrong, codec, mut out) == 0
     let small: Vec<u8> = Vec.filled(100, 0)
-    assert mp4_head(info, sizes, keys, times, codec, mut small) == 0
+    assert mp4_head(info, sizes, keys, times, codec, [], [], [], [], mut small) == 0
 }
 
 test "png rows decode back to the picture, top row first" {
@@ -120,4 +128,26 @@ test "png rows decode back to the picture, top row first" {
     let left = if out[9] == 2 { 10u8.wrapping_add(out[10]) } else { out[10] }
     assert left == 9
     assert std.hash.crc32("123456789") == 3421780262
+}
+
+fn beep(n: u64) -> Vec<f32> { [0.4 * std.f32.sin((i % 100).to_f32() / 100.0 * TAU) for i in 0..n] }
+
+test "a perfect tape leaves the sound almost untouched" {
+    let src = beep(48000)
+    let ctl: Vec<f32> = Vec.filled(500, 0.0)
+    let out: Vec<f32> = Vec.filled(48000, 0.0)
+    tape_sound(src, ctl, 48000.0, 0.0, 0.0, 0.0, 7, 0, mut out)
+    let peak: f32 = 0.0
+    for v in out { peak = std.f32.max(peak, v.abs()) }
+    assert peak > 0.38 && peak < 0.41
+}
+
+test "tape sound stays in range and closes its loop" (seed: u64) {
+    let src = beep(48000)
+    let rng = Rng { state: seed.to_u32() }
+    let ctl: Vec<f32> = [if i / 5 > 30 && i / 5 < 60 { rng.next() * 1.5 } else { 0.0 } for i in 0..500u64]
+    let out: Vec<f32> = Vec.filled(48000, 0.0)
+    tape_sound(src, ctl, 48000.0, 1.0, 1.0, 1.0, seed.to_u32(), 1, mut out)
+    for v in out { assert std.f32.is_finite(v) && v.abs() <= 1.0 }
+    assert (out[0] - out[47999]).abs() < 0.12
 }

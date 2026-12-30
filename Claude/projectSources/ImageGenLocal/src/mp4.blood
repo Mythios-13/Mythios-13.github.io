@@ -1,5 +1,5 @@
-/// The index of an MP4 file with one silent video track. It goes before the frames, so a page can
-/// start playing the film while it downloads.
+/// The index of an MP4 file: a video track and, if wanted, a sound track. It goes before the
+/// frames, so a page can start playing the film while it downloads.
 namespace lumen
 
 fn be16(mut b: Vec<u8>, v: u32) {
@@ -33,13 +33,102 @@ fn shut(mut b: Vec<u8>, at: u64) { set32(mut b, at, (b.len() - at).to_u32()) }
 /// Frames per chunk.
 const CHUNK: u64 = 30
 
+const UPRIGHT: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000]
+
+/// One track's place in the tables.
+@derive(Copy)
+struct Track { id: u32, ticks: u32, length: u32, shown: u32, skip: u32, handler: u32 }
+
+/// Opens `trak` down to `stsd`, and answers where trak, mdia, minf, stbl and stsd start.
+fn begin_track(mut b: Vec<u8>, t: Track, w: u32, h: u32) -> [u64; 5] {
+    let trak = open(mut b, "trak")
+    let tkhd = open(mut b, "tkhd")
+    many(mut b, [3, 0, 0, t.id, 0, t.shown, 0, 0, 0])
+    be32(mut b, if w == 0 { 0x1000000 } else { 0 })
+    many(mut b, UPRIGHT)
+    many(mut b, [w << 16, h << 16])
+    shut(mut b, tkhd)
+    if t.skip > 0 {
+        // Encoders put a little silence first; players are told to start after it.
+        let edts = open(mut b, "edts")
+        let elst = open(mut b, "elst")
+        many(mut b, [0, 1, t.shown, t.skip, 0x10000])
+        shut(mut b, elst)
+        shut(mut b, edts)
+    }
+    let mdia = open(mut b, "mdia")
+    let mdhd = open(mut b, "mdhd")
+    many(mut b, [0, 0, 0, t.ticks, t.length, 0x55c40000])
+    shut(mut b, mdhd)
+    let hdlr = open(mut b, "hdlr")
+    many(mut b, [0, 0, t.handler, 0, 0, 0])
+    b.push(0)
+    shut(mut b, hdlr)
+    let minf = open(mut b, "minf")
+    if w > 0 {
+        let vmhd = open(mut b, "vmhd")
+        many(mut b, [1, 0, 0])
+        shut(mut b, vmhd)
+    } else {
+        let smhd = open(mut b, "smhd")
+        many(mut b, [0, 0])
+        shut(mut b, smhd)
+    }
+    let dinf = open(mut b, "dinf")
+    let dref = open(mut b, "dref")
+    many(mut b, [0, 1])
+    let url = open(mut b, "url ")
+    be32(mut b, 1)
+    shut(mut b, url)
+    shut(mut b, dref)
+    shut(mut b, dinf)
+    let stbl = open(mut b, "stbl")
+    let stsd = open(mut b, "stsd")
+    many(mut b, [0, 1])
+    [trak, mdia, minf, stbl, stsd]
+}
+
+/// Writes the sizes and leaves room for `chunks` positions; answers where that room starts.
+fn end_track(mut b: Vec<u8>, at: [u64; 5], sizes: [u32], chunks: u64) -> u64 {
+    let stsz = open(mut b, "stsz")
+    many(mut b, [0, 0, sizes.len().to_u32()])
+    many(mut b, sizes)
+    shut(mut b, stsz)
+    let stco = open(mut b, "stco")
+    many(mut b, [0, chunks.to_u32()])
+    let slots = b.len()
+    for _i in 0..chunks { be32(mut b, 0) }
+    shut(mut b, stco)
+    shut(mut b, at[3])
+    shut(mut b, at[2])
+    shut(mut b, at[1])
+    shut(mut b, at[0])
+    slots
+}
+
+fn body(mut b: Vec<u8>, name: str, bytes: [u8]) {
+    let at = open(mut b, name)
+    for v in bytes { b.push(v) }
+    shut(mut b, at)
+}
+
 /// `info`: width, height, ticks per second, ticks per frame, codec (0 H.264, 1 VP9), then the
 /// colour primaries, transfer, matrix and full-range flag. `sizes`, `keys` and `times` hold one
 /// entry per frame in file order: bytes, 1 for a key frame, and position on screen in frames.
-/// `codec` is the body of the codec's own box. Answers the length, or 0 if `out` is too small.
-pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], mut out: [u8]) -> u64 {
+/// `codec` is the body of the codec's own box.
+///
+/// `sound` is empty for a silent film, else: samples per second, channels, codec (0 AAC, 1 Opus),
+/// samples per packet, samples to skip. `packets` holds the packet sizes, `groups` how many
+/// packets follow each group of [[CHUNK]] frames, and `voice` the body of the sound codec's box.
+/// Answers the length, or 0 if `out` is too small.
+pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], sound: [u32], packets: [u32], groups: [u32], voice: [u8], mut out: [u8]) -> u64 {
     let n = sizes.len()
     if info.len() < 9 || n == 0 || keys.len() != n || times.len() != n { return 0 }
+    let full = n / CHUNK
+    let rest = n % CHUNK
+    let chunks = full + (if rest > 0 { 1u64 } else { 0u64 })
+    let heard = sound.len() >= 5 && packets.len() > 0
+    if heard && groups.len() != chunks { return 0 }
     let count = n.to_u32()
     let length = count * info[3]
     let b: Vec<u8> = []
@@ -52,39 +141,11 @@ pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8]
     let moov = open(mut b, "moov")
     let mvhd = open(mut b, "mvhd")
     many(mut b, [0, 0, 0, info[2], length, 0x10000, 0x1000000, 0, 0])
-    many(mut b, [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000])
-    many(mut b, [0, 0, 0, 0, 0, 0, 2])
+    many(mut b, UPRIGHT)
+    many(mut b, [0, 0, 0, 0, 0, 0, 3])
     shut(mut b, mvhd)
-    let trak = open(mut b, "trak")
-    let tkhd = open(mut b, "tkhd")
-    many(mut b, [3, 0, 0, 1, 0, length, 0, 0, 0, 0])
-    many(mut b, [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000])
-    many(mut b, [info[0] << 16, info[1] << 16])
-    shut(mut b, tkhd)
-    let mdia = open(mut b, "mdia")
-    let mdhd = open(mut b, "mdhd")
-    many(mut b, [0, 0, 0, info[2], length, 0x55c40000])
-    shut(mut b, mdhd)
-    let hdlr = open(mut b, "hdlr")
-    many(mut b, [0, 0, 0x76696465, 0, 0, 0])
-    b.push(0)
-    shut(mut b, hdlr)
-    let minf = open(mut b, "minf")
-    let vmhd = open(mut b, "vmhd")
-    many(mut b, [1, 0, 0])
-    shut(mut b, vmhd)
-    let dinf = open(mut b, "dinf")
-    let dref = open(mut b, "dref")
-    many(mut b, [0, 1])
-    let url = open(mut b, "url ")
-    be32(mut b, 1)
-    shut(mut b, url)
-    shut(mut b, dref)
-    shut(mut b, dinf)
 
-    let stbl = open(mut b, "stbl")
-    let stsd = open(mut b, "stsd")
-    many(mut b, [0, 1])
+    let film = begin_track(mut b, Track { id: 1, ticks: info[2], length, shown: length, skip: 0, handler: 0x76696465 }, info[0], info[1])
     let entry = open(mut b, if info[4] == 1 { "vp09" } else { "avc1" })
     many(mut b, [0, 1, 0, 0, 0, 0])
     be16(mut b, info[0])
@@ -92,10 +153,8 @@ pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8]
     many(mut b, [0x480000, 0x480000, 0])
     be16(mut b, 1)
     many(mut b, [0, 0, 0, 0, 0, 0, 0, 0])
-    many(mut b, [0x0018ffff])
-    let setup = open(mut b, if info[4] == 1 { "vpcC" } else { "avcC" })
-    for v in codec { b.push(v) }
-    shut(mut b, setup)
+    be32(mut b, 0x0018ffff)
+    body(mut b, if info[4] == 1 { "vpcC" } else { "avcC" }, codec)
     let colr = open(mut b, "colrnclx")
     be16(mut b, info[5])
     be16(mut b, info[6])
@@ -103,8 +162,7 @@ pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8]
     b.push(if info[8] == 1 { 128 } else { 0 })
     shut(mut b, colr)
     shut(mut b, entry)
-    shut(mut b, stsd)
-
+    shut(mut b, film[4])
     let stts = open(mut b, "stts")
     many(mut b, [0, 1, count, info[3]])
     shut(mut b, stts)
@@ -126,40 +184,67 @@ pub fn mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8]
     many(mut b, [0, total])
     for i in 0..n { if keys[i] == 1 { be32(mut b, i.to_u32() + 1) } }
     shut(mut b, stss)
-
-    let full = n / CHUNK
-    let rest = n % CHUNK
     let stsc = open(mut b, "stsc")
     many(mut b, [0, (if full > 0 { 1u32 } else { 0u32 }) + (if rest > 0 { 1u32 } else { 0u32 })])
     if full > 0 { many(mut b, [1, CHUNK.to_u32(), 1]) }
     if rest > 0 { many(mut b, [full.to_u32() + 1, rest.to_u32(), 1]) }
     shut(mut b, stsc)
-    let stsz = open(mut b, "stsz")
-    many(mut b, [0, 0, count])
-    many(mut b, sizes)
-    shut(mut b, stsz)
-    let chunks = full + (if rest > 0 { 1u64 } else { 0u64 })
-    let stco = open(mut b, "stco")
-    many(mut b, [0, chunks.to_u32()])
-    let slots = b.len()
-    for _i in 0..chunks { be32(mut b, 0) }
-    shut(mut b, stco)
-    shut(mut b, stbl)
-    shut(mut b, minf)
-    shut(mut b, mdia)
-    shut(mut b, trak)
+    let film_slots = end_track(mut b, film, sizes, chunks)
+
+    let sound_slots: u64 = 0
+    if heard {
+        let packet_count = packets.len().to_u32()
+        let voices = begin_track(mut b, Track { id: 2, ticks: sound[0], length: packet_count * sound[3], shown: length, skip: sound[4], handler: 0x736f756e }, 0, 0)
+        let part = open(mut b, if sound[2] == 1 { "Opus" } else { "mp4a" })
+        many(mut b, [0, 1, 0, 0])
+        be16(mut b, sound[1])
+        be16(mut b, 16)
+        many(mut b, [0, sound[0] << 16])
+        body(mut b, if sound[2] == 1 { "dOps" } else { "esds" }, voice)
+        shut(mut b, part)
+        shut(mut b, voices[4])
+        let every = open(mut b, "stts")
+        many(mut b, [0, 1, packet_count, sound[3]])
+        shut(mut b, every)
+        let used: u32 = 0
+        for g in groups { if g > 0 { used += 1 } }
+        let plan = open(mut b, "stsc")
+        many(mut b, [0, used])
+        let place: u32 = 0
+        for g in groups {
+            if g > 0 {
+                place += 1
+                many(mut b, [place, g, 1])
+            }
+        }
+        shut(mut b, plan)
+        sound_slots = end_track(mut b, voices, packets, used.to_u64())
+    }
     shut(mut b, moov)
 
     let data: u64 = 8
     for s in sizes { data += s.to_u64() }
+    if heard { for s in packets { data += s.to_u64() } }
     let _ = open(mut b, "mdat")
     if b.len() + data > 0xffff_ffff || b.len() > out.len() { return 0 }
     set32(mut b, b.len() - 8, data.to_u32())
     let place = b.len()
-    for i in 0..n {
-        if i % CHUNK == 0 { set32(mut b, slots + i / CHUNK * 4, place.to_u32()) }
-        place += sizes[i].to_u64()
+    let packet: u64 = 0
+    let slot: u64 = 0
+    for c in 0..chunks {
+        set32(mut b, film_slots + c * 4, place.to_u32())
+        for i in c * CHUNK..std.num.min((c + 1) * CHUNK, n) { place += sizes[i].to_u64() }
+        if heard && groups[c] > 0 {
+            set32(mut b, sound_slots + slot * 4, place.to_u32())
+            slot += 1
+            for _g in 0..groups[c] {
+                if packet >= packets.len() { return 0 }
+                place += packets[packet].to_u64()
+                packet += 1
+            }
+        }
     }
+    if heard && packet != packets.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
     b.len()
 }

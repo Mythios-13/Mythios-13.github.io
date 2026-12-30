@@ -61,10 +61,16 @@ class Core {
     }
   }
   crc(bytes) { return this.call('lumen_crc32', 0, bytes) >>> 0; }
+  /* One channel of sound through the worn tape. */
+  tapeSound(src, ctl, sfx, wear, crackle, seed, channel) {
+    const f = this.x, bytes = src.byteLength, a = this.alloc(bytes), b = this.alloc(bytes), c = this.alloc(ctl.byteLength);
+    try { new Float32Array(f.memory.buffer, a, src.length).set(src); new Float32Array(f.memory.buffer, c, ctl.length).set(ctl); f.lumen_tape_sound(a, src.length, c, ctl.length, 48000, sfx, wear, crackle, seed, channel, b, src.length); return new Float32Array(f.memory.buffer, b, src.length).slice(); }
+    finally { f.blood_free(a, bytes); f.blood_free(b, bytes); f.blood_free(c, ctl.byteLength); }
+  }
   /* The part of an MP4 before its frames. */
-  mp4Head(info, frames, codec) {
-    const n = frames.length, out = new Uint8Array(4096 + codec.length + n * 24);
-    const size = this.call('lumen_mp4_head', Uint32Array.from(info), Uint32Array.from(frames, f => f.data.length), Uint8Array.from(frames, f => f.key ? 1 : 0), Uint32Array.from(frames, f => f.at), codec, out) >>> 0;
+  mp4Head(info, frames, codec, sound, groups) {
+    const n = frames.length, out = new Uint8Array(8192 + codec.length + n * 24 + (sound ? sound.packets.length * 4 + groups.length * 16 : 0));
+    const size = this.call('lumen_mp4_head', Uint32Array.from(info), Uint32Array.from(frames, f => f.data.length), Uint8Array.from(frames, f => f.key ? 1 : 0), Uint32Array.from(frames, f => f.at), codec, Uint32Array.from(sound?.info || []), Uint32Array.from(sound?.packets || [], p => p.length), Uint32Array.from(groups || []), sound?.voice || new Uint8Array(0), out) >>> 0;
     if (!size) throw new Error('The video is too large for one MP4 file (4 GB)');
     return out.slice(0, size);
   }

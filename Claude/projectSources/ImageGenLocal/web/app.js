@@ -5,7 +5,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 /* key: [label, min, max, step, default, unit]. Typed values may go past min and max. */
 const FORM = {
   flows: ['Count', 1, 600, 1, 220], bursts: ['Explosions', 0, 40, 1, 7],
-  glitch: ['Glitches', 0, 100, 1, 55, '%'], pace: ['Glitch speed', 0, 200, 1, 30, '%'], track: ['Tracking', 0, 100, 1, 45, '%'], jitter: ['Line jitter', 0, 100, 1, 30, '%'], bleed: ['Color bleed', 0, 100, 1, 50, '%'], wear: ['Tape noise', 0, 100, 1, 35, '%'],
+  glitch: ['Glitches', 0, 100, 1, 55, '%'], pace: ['Glitch speed', 0, 200, 1, 30, '%'], sfx: ['Audio glitch', 0, 150, 1, 70, '%'], crackle: ['Audio crackle', 0, 150, 1, 25, '%'], hiss: ['Audio wear', 0, 150, 1, 35, '%'], track: ['Tracking', 0, 100, 1, 45, '%'], jitter: ['Line jitter', 0, 100, 1, 30, '%'], bleed: ['Color bleed', 0, 100, 1, 50, '%'], wear: ['Tape noise', 0, 100, 1, 35, '%'],
   head: ['Bottom tear', 0, 100, 1, 45, '%'], faded: ['Faded color', 0, 100, 1, 30, '%'], shake: ['Hand shake', 0, 100, 1, 25, '%'], osd: ['Text size', 30, 250, 1, 100, '%'],
   speed: ['Speed', 0, 30, 0.5, 6], horizon: ['Horizon', 10, 90, 1, 60, '%'], sun: ['Sun size', 0, 250, 1, 100, '%'], stripes: ['Sun stripes', 0, 24, 1, 8], peaks: ['Mountains', 0, 250, 1, 100, '%'],
   rocks: ['Rocks', 0, 100, 1, 70, '%'], rockSize: ['Rock size', 10, 300, 1, 100, '%'], road: ['Road width', 0, 300, 1, 100, '%'], titleSize: ['Title size', 10, 300, 1, 100, '%'], titleY: ['Title height', 0, 100, 1, 30, '%'],
@@ -39,7 +39,7 @@ const STYLES = [
   { id: 'matrix', name: 'Matrix', kind: 'trace', trace: 5, use: ['flows', 'bursts', 'warp', 'freq', 'length', 'width', 'spread', 'evolve', 'light', 'ink'], names: { flows: 'Streams', warp: 'Blast size', freq: 'Flicker', width: 'Character size', spread: 'Depth' }, form: { flows: 230, width: 2.6, length: 250, freq: 2, light: 40, ink: 100 }, palette: 'Matrix' },
   { id: 'rain', name: 'Rain', kind: 'trace', trace: 4, use: S.filter(k => k !== 'pulse'), form: { flows: 260, width: 3, length: 160, light: 80 } },
   { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'car', 'palms', 'city', 'bends', 'mirror', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
-  { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'pace', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
+  { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'pace', 'sfx', 'crackle', 'hiss', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
   { id: 'blank', name: 'Effects only', kind: 'field', use: [], form: {} },
   { id: 'custom', name: 'Custom', kind: 'custom', use: S, form: {} }
 ];
@@ -72,11 +72,11 @@ const randomInt = () => crypto.getRandomValues(new Uint32Array(1))[0];
 /* ---- history ---- */
 let past = [], future = [], settled = JSON.stringify(state), saveTimer;
 function commit() {
-  const now = JSON.stringify(state); if (now === settled) return;
+  soundChanged(); const now = JSON.stringify(state); if (now === settled) return;
   past.push(settled); if (past.length > 200) past.shift(); future = []; settled = now; historyButtons();
   clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set('state', state), 250);
 }
-function travel(from, to) { if (!from.length) return; to.push(settled); settled = from.pop(); state = JSON.parse(settled); store.set('state', state); syncAll(); refreshCustomShader(); draw(); historyButtons(); }
+function travel(from, to) { if (!from.length) return; to.push(settled); settled = from.pop(); state = JSON.parse(settled); store.set('state', state); syncAll(); soundChanged(); refreshCustomShader(); draw(); historyButtons(); }
 function historyButtons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 
 /* ---- drawing ---- */
@@ -86,9 +86,9 @@ function draw() { if (!queued) { queued = true; requestAnimationFrame(paint); } 
 let time = 0, playing = false, exporting = false, lastTick = 0;
 const loops = () => playing || exporting || time > 0;
 /* The settings at a moment of the loop. */
-function valuesAt(t) {
+function valuesAt(t, moving = loops()) {
   const f = form(), fx = { ...state.fx }, use = styleOf(state.style).use; let drift = 0, loop = 0;
-  if (loops()) for (const [k, tr] of Object.entries(state.anim.tracks)) {
+  if (moving) for (const [k, tr] of Object.entries(state.anim.tracks)) {
     const spec = FORM[k] || FX_FLAT[k]; if (!spec || (FORM[k] && !use.includes(k))) continue;
     if (tr.m === 'flow') { loop = Math.max(2, Math.min(64, Math.round(Math.abs(tr.amp)))); drift = (tr.amp < 0 ? (1 - t) % 1 : t % 1) * loop; continue; }
     const box = FORM[k] ? f : fx, base = box[k]; let v = base + tr.amp * waveOf(tr.m, t, tr.n);
@@ -115,7 +115,7 @@ function fit() {
 }
 function paint(now) {
   queued = false; if (exporting) return;
-  if (playing) { time = (time + Math.min(now - lastTick, 250) / 1000 / state.anim.dur) % 1; lastTick = now; showTime(); draw(); }
+  if (playing) { time = player.time ?? (time + Math.min(now - lastTick, 250) / 1000 / state.anim.dur) % 1; lastTick = now; showTime(); draw(); }
   followMedia();
   const [w, h] = previewSize(), c = $('canvas'), sc = scene();
   if (sc.kind === 'custom' && state.custom.lang === 'js') { requestJs(w, h, sc); if (!custom || custom.w !== w || custom.h !== h) return; }
@@ -170,7 +170,7 @@ function slider(key, spec, get, set) {
   num.setAttribute('aria-label', name + ', any value');
   const live = el('i', { className: 'live', hidden: true }), wave = el('button', { className: 'wave', innerHTML: WAVE, title: 'Animate ' + name.toLowerCase(), onclick: () => toggleTrack(key) });
   wave.setAttribute('aria-label', 'Animate ' + name);
-  if (key === 'speed' || key === 'pace') wave.style.visibility = 'hidden';
+  if (['speed', 'pace', 'sfx', 'crackle', 'hiss'].includes(key)) wave.style.visibility = 'hidden';
   const track = trackRow(key, spec), line = el('div', { className: 'slider' }, label, range, live, num, wave), box = el('div', {}, line, track.row);
   const base = () => FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
   const show = () => { const v = get(), at = Math.min(1, Math.max(0, (v - min) / (max - min))); range.value = v; range.style.setProperty('--at', `calc(${at * 100}% + ${7 - at * 14}px)`); if (document.activeElement !== num) num.value = tidy(v) + unit; line.classList.toggle('beyond', v < min || v > max); line.classList.toggle('changed', v !== base()); wave.setAttribute('aria-pressed', !!state.anim.tracks[key]); track.show(); };
@@ -227,9 +227,9 @@ function showTime() {
   const v = loops() ? valuesAt(time) : null;
   for (const k in sliders) sliders[k].tick(v && state.anim.tracks[k] && state.anim.tracks[k].m !== 'flow' ? (FORM[k] ? v.form[k] : v.fx[k]) : null);
 }
-function play() { if (exporting) return; if (!Object.keys(state.anim.tracks).length && !selfMoving()) return setMotion('Calm'); playing = true; lastTick = performance.now(); showTime(); draw(); }
-function pause() { playing = false; slow = 1; showTime(); draw(); commit(); }
-function stop() { playing = false; slow = 1; time = 0; showTime(); draw(); }
+function play() { if (exporting) return; if (!Object.keys(state.anim.tracks).length && !selfMoving()) return setMotion('Calm'); playing = true; lastTick = performance.now(); playSound(); showTime(); draw(); }
+function pause() { playing = false; player.stop(); slow = 1; showTime(); draw(); commit(); }
+function stop() { playing = false; player.stop(); slow = 1; time = 0; showTime(); draw(); }
 
 /* ---- video export ---- */
 let abort = null;
@@ -239,12 +239,12 @@ function syncExport() {
   const v = state.video; for (const [id, k] of [['xFormat', 'format'], ['xSize', 'size'], ['xFps', 'fps'], ['xQuality', 'quality'], ['xRepeat', 'repeat']]) press($(id), b => b.dataset.v === String(v[k]));
   $('xQualityRow').hidden = v.format !== 'mp4'; $('xRepeat').parentElement.hidden = v.format !== 'mp4';
   const [w, h] = videoSize(), n = frameCount() * (v.format === 'mp4' ? v.repeat : 1), bits = w * h * v.fps * v.quality;
-  $('xInfo').textContent = v.format === 'mp4' ? `${w} × ${h}, ${tidy(n / v.fps)} s, ${n} frames, up to ${Math.max(1, Math.round(bits * n / v.fps / 8e6))} MB.` + (state.alpha ? ' MP4 has no transparency: the backdrop will be black, ready for Screen blending. PNG frames keep the alpha.' : '') : `${w} × ${h}, ${n} PNG files at ${v.fps} fps${state.alpha ? ', with transparency' : ''}.`;
+  $('xInfo').textContent = v.format === 'mp4' ? `${w} × ${h}, ${tidy(n / v.fps)} s, ${n} frames, up to ${Math.max(1, Math.round(bits * n / v.fps / 8e6))} MB.` + (hasSound() ? ' With sound.' : '') + (state.alpha ? ' MP4 has no transparency: the backdrop will be black, ready for Screen blending. PNG frames keep the alpha.' : '') : `${w} × ${h}, ${n} PNG files at ${v.fps} fps${state.alpha ? ', with transparency' : ''}${hasSound() ? ', and the sound as a WAV file' : ''}.`;
 }
 async function exportVideo() {
   if (exporting) return;
   const v = state.video, [w, h] = videoSize(), once = frameCount(), frames = once * (v.format === 'mp4' ? v.repeat : 1), canvas = $('canvas'), was = { time, playing, alpha: state.alpha }, mp4 = v.format === 'mp4';
-  playing = false; exporting = true; abort = new AbortController(); $('xGo').disabled = true; $('xCancel').textContent = 'Cancel'; $('xBar').hidden = false; $('xBar').value = 0; $('stage').inert = false; document.body.classList.add('busy');
+  player.stop(); playing = false; exporting = true; abort = new AbortController(); $('xGo').disabled = true; $('xCancel').textContent = 'Cancel'; $('xBar').hidden = false; $('xBar').value = 0; $('stage').inert = false; document.body.classList.add('busy');
   for (const id of ['styles', 'panel', 'transport', 'editor']) $(id).inert = true; for (const b of document.querySelectorAll('header button, #exporter .chips button')) b.disabled = true;
   let ownCustom = null; const began = performance.now();
   const sceneAt = async i => {
@@ -257,12 +257,13 @@ async function exportVideo() {
     let blob, name = `lumen-${state.style}-${fileSeed()}-${w}x${h}`;
     if (mp4) {
       canvas.width = w; canvas.height = h;
-      const job = { canvas, core, w, h, fps: v.fps, frames, bitrate: Math.round(w * h * v.fps * v.quality), progress, signal: abort.signal, draw: async i => { const sc = await sceneAt(i); renderer.render('page', w, h, sc); } };
+      const job = { canvas, core, w, h, fps: v.fps, frames, repeat: v.repeat, sound: currentSound(), bitrate: Math.round(w * h * v.fps * v.quality), progress, signal: abort.signal, draw: async i => { const sc = await sceneAt(i); renderer.render('page', w, h, sc); } };
       const config = await videoSetup(w, h, v.fps, job.bitrate);
-      blob = config ? await encodeMp4(job, config) : await recordLive(job); name += blob.type.includes('webm') ? '.webm' : '.mp4';
+      blob = config ? await encodeMp4(job, config) : await recordLive(job); name += blob.type.includes('webm') ? '.webm' : '.mp4'; if (job.silent) setTimeout(() => notice('Saved without sound: this browser cannot encode it. PNG frames include a WAV file.'), 2500);
     } else {
       const files = [];
       for (let i = 0; i < frames; i++) { if (abort.signal.aborted) throw new DOMException('Cancelled', 'AbortError'); const px = renderer.pixels('export', w, h, await sceneAt(i)); files.push({ name: `frame_${String(i + 1).padStart(4, '0')}.png`, blob: await core.png(px, w, h, !state.alpha) }); progress(i + 1); await breathe(); }
+      const mix = currentSound(); if (mix) files.push({ name: 'sound.wav', blob: wavFile(mix) });
       blob = await zipFiles(files, b => core.crc(b)); name += '-frames.zip';
     }
     saveFile(blob, name); $('exporter').hidden = true;
@@ -308,6 +309,27 @@ function paletteLook() { document.documentElement.style.setProperty('--ramp', `l
 function setPalette(p) { state.palette = p; syncPalette(); draw(); commit(); thumbsSoon(); }
 function randomColors(n) { const b = core.randomPalette(randomInt(), n); return Array.from({ length: n }, (_, i) => '#' + [0, 1, 2].map(k => b[i * 3 + k].toString(16).padStart(2, '0')).join('')); }
 
+/* ---- sound ---- */
+const player = new SoundPlayer(); let muted = false, soundKey = '', soundMix = null, soundTimer;
+const hasOriginal = () => filming() && !!media.sound && state.tape.original, hasSound = () => state.style === 'camcorder' && (hasOriginal() || state.tape.tapeSound);
+/* The loop's sound, made again only when something it depends on has changed. */
+function currentSound() {
+  if (!hasSound()) return null; const f = form(), dur = state.anim.dur, seed = core.seed(state.seed), own = hasOriginal();
+  const key = JSON.stringify([own && media.stamp, state.tape.tapeSound, dur, state.tape.tapeSound && [seed, f, state.anim.tracks]]);
+  if (key !== soundKey) { soundMix = mixSound(core, { sound: own ? media.sound : null, length: own ? media.length : 0, dur, tape: state.tape.tapeSound, sfx: Math.max(0, f.sfx) / 100, wear: Math.max(0, f.hiss) / 100, crackle: Math.max(0, f.crackle) / 100, seed, at: t => tapeMotion(t, dur, valuesAt(t, true).form, seed) }); soundKey = key; }
+  return soundMix;
+}
+function playSound() {
+  clearTimeout(soundTimer); if (!playing || muted || !hasSound()) { player.stop(); return; }
+  try { const mix = currentSound(); player.start(mix, state.anim.dur, time).catch(() => player.stop()); } catch { player.stop(); notice('Not enough memory for this much sound: shorten the loop.'); }
+}
+/* After a change while playing: wait for the hand to settle, then make the sound again. */
+function soundChanged() { syncSound(); if (!playing) return; clearTimeout(soundTimer); soundTimer = setTimeout(() => { if (!playing) return; if (!hasSound() || muted) { player.stop(); return; } const was = soundKey; const mix = currentSound(); if (was !== soundKey || !player.node) player.start(mix, state.anim.dur, time).catch(() => player.stop()); }, 180); }
+function syncSound() {
+  const own = filming() && !!media.sound; press($('sChips'), b => state.tape[b.dataset.k] && (b.dataset.k !== 'original' || own)); $('sChips').children[0].disabled = !own; $('mute').hidden = !hasSound(); $('mute').setAttribute('aria-pressed', muted);
+  $('sNote').textContent = filming() && media.video && !media.sound ? 'No sound could be read from this video.' : '';
+}
+
 /* ---- the visitor's own photo or video ---- */
 const filming = () => !!media && state.style === 'camcorder' && state.tape.footage === 'media';
 let seeking = false;
@@ -325,16 +347,18 @@ async function importMedia(file) {
   if (!file || exporting) return; $('mPick').disabled = true; $('mPick').textContent = 'Opening…';
   try {
     const next = await openMedia(file, renderer.maxSize), length = next.length; if (media?.length && !length) { state.anim.dur = 8; $('dur').value = '8'; } closeMedia(media); media = next; if (media.video) await seekMedia(media, 0);
-    state.tape.footage = 'media'; state.style = 'camcorder'; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
+    state.tape.footage = 'media'; state.style = 'camcorder'; if (media.sound) state.tape.tapeSound = true; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
     time = 0; syncStyle(); syncExport(); draw(); commit(); thumbsSoon(); notice(media.note || (length > 60 ? 'Video ready. The loop uses its first 60 seconds; change Loop to use more.' : `${media.video ? 'Video' : 'Photo'} ready. It stays on your device.`));
   } catch (e) { notice(e.message); }
   $('mPick').disabled = false; $('mPick').textContent = 'Import photo or video'; $('mFile').value = '';
 }
 function syncMedia() {
   const on = state.tape.footage === 'media'; $('mBox').hidden = !on; press($('mFit'), b => b.dataset.v === state.tape.fit); $('mTools').hidden = !media; $('mLength').hidden = !media?.length; $('mFit').parentElement.hidden = !media;
-  $('mName').textContent = media ? `${media.name}, ${media.w} × ${media.h}${media.length ? `, ${media.length.toFixed(1)} s, without sound` : ''}` : 'No file open. Files are not kept when the page reloads: import it again.';
+  $('mName').textContent = media ? `${media.name}, ${media.w} × ${media.h}${media.length ? `, ${media.length.toFixed(1)} s${media.sound ? ', with sound' : ', no sound'}` : ''}` : 'No file open. Files are not kept when the page reloads: import it again.';
 }
 function setupMedia() {
+  for (const b of $('sChips').children) b.onclick = () => { state.tape[b.dataset.k] = !state.tape[b.dataset.k]; syncStyle(); commit(); };
+  $('mute').onclick = () => { muted = !muted; syncSound(); playSound(); };
   $('mPick').onclick = () => $('mFile').click(); $('mFile').onchange = () => importMedia($('mFile').files[0]);
   for (const b of $('mFit').children) b.onclick = () => { state.tape.fit = b.dataset.v; syncMedia(); draw(); commit(); };
   $('mSize').onclick = () => { const k = Math.min(1, Math.sqrt(8.3e6 / (media.w * media.h))); Object.assign(state.size, { ratio: -1, w: Math.round(media.w * k / 2) * 2, h: Math.round(media.h * k / 2) * 2 }); clampSize(); sizeChanged(); };
@@ -349,7 +373,7 @@ function setupMedia() {
 const TAPE_SHOW = { showDate: 'Date', showTime: 'Time', runs: 'Clock runs', h12: 'AM / PM', counter: 'Counter', battery: 'Battery', frame: 'Frame' };
 const TAPE_FIELDS = { tFootage: 'footage', tStatus: 'status', tCaption: 'caption', tDate: 'date', tTime: 'time', tDateStyle: 'dateStyle', tColor: 'color' };
 const TITLE_FIELDS = { oText: 'text', oSub: 'sub', oMotion: 'motion' };
-function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); }
+function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); syncSound(); }
 function setupTape() {
   $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'media', textContent: 'My photo or video' }));
   $('tDateStyle').replaceChildren(...Object.entries(DATE_STYLES).map(([v, t]) => el('option', { value: v, textContent: t })));
@@ -373,7 +397,7 @@ function thumbs() {
 function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (own && !state.seen.includes(id)) { state.seen.push(id); state.palette = presetColors(own); syncPalette(); thumbsSoon(); } syncStyle(); if (id === 'custom') { refreshCustomShader(); openEditor(); } draw(); commit(); }
 function syncStyle() {
   const s = styleOf(state.style); press($('styles'), b => b.dataset.id === s.id);
-  for (const k in FORM) { sliders[k].box.hidden = !s.use.includes(k); sliders[k].call(s.names?.[k] || sliders[k].name); }
+  for (const k in FORM) { sliders[k].box.hidden = !s.use.includes(k) || (['sfx', 'crackle', 'hiss'].includes(k) && !state.tape.tapeSound); sliders[k].call(s.names?.[k] || sliders[k].name); }
   $('formGroup').hidden = !s.use.length; $('glyphRow').hidden = s.id !== 'matrix' && !(s.id === 'camcorder' && state.tape.footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(s.id === 'camcorder' && state.tape.footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
 }
 function reseed() { state.seed = randomSeed(); $('seed').value = state.seed; draw(); commit(); }
@@ -483,7 +507,7 @@ async function start() {
   $('seed').addEventListener('input', () => { state.seed = $('seed').value; draw(); }); $('seed').addEventListener('change', commit); $('reseed').onclick = reseed;
   $('motions').replaceChildren(...Object.keys(MOTION_SETS).map(n => el('button', { textContent: n, onclick: () => setMotion(n) })), el('button', { textContent: 'None', onclick: () => setMotion('') }));
   $('play').onclick = () => playing ? pause() : play();
-  $('scrub').addEventListener('input', () => { playing = false; time = Math.min(+$('scrub').value, 0.9999); drag(true); showTime(); draw(); });
+  $('scrub').addEventListener('input', () => { playing = false; player.stop(); time = Math.min(+$('scrub').value, 0.9999); drag(true); showTime(); draw(); });
   field($('dur'), () => tidy(state.anim.dur), v => { state.anim.dur = Math.min(600, Math.max(0.2, v)); showTime(); syncExport(); commit(); });
   for (const [id, k] of [['xFormat', 'format'], ['xSize', 'size'], ['xFps', 'fps'], ['xQuality', 'quality'], ['xRepeat', 'repeat']]) for (const b of $(id).children) b.onclick = () => { state.video[k] = k === 'format' ? b.dataset.v : +b.dataset.v; syncExport(); commit(); };
   $('openExport').onclick = () => { $('exporter').hidden = !$('exporter').hidden; syncExport(); }; $('xGo').onclick = exportVideo; $('xCancel').onclick = () => { if (abort) abort.abort(); else $('exporter').hidden = true; };

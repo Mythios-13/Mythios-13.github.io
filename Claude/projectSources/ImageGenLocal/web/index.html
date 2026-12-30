@@ -41,6 +41,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
       <input type="range" id="scrub" min="0" max="1" step="0.0001" value="0" aria-label="Position in the loop">
       <output id="clock"></output>
       <label>Loop <input id="dur" class="num" inputmode="decimal" aria-label="Loop length in seconds"> s</label>
+      <button id="mute" hidden aria-pressed="false" title="Turn the sound on or off here; the export keeps it">Mute</button>
       <button id="openExport">Export video</button>
     </div>
     <footer>
@@ -92,6 +93,8 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
         <div class="row"><span class="label">Framing</span><div class="chips tight" id="mFit" role="group" aria-label="Framing"><button data-v="fill">Fill</button><button data-v="fit">Whole picture</button></div></div>
         <div class="chips" id="mTools"><button id="mSize">Use its size</button><button id="mLength">Use its length</button></div>
       </div>
+      <div class="row"><span class="label">Sound</span><div class="chips tight" id="sChips" role="group" aria-label="Sound"><button data-k="original" title="Keep the sound of your video">Original</button><button data-k="tapeSound" title="Hiss, crackle and pitch drops in time with the glitches">Tape effects</button></div></div>
+      <p id="sNote"></p>
       <div class="row"><label class="label" for="tStatus">Status</label><input id="tStatus" maxlength="40" placeholder="REC, PLAY, PAUSE…" spellcheck="false"></div>
       <div class="row"><label class="label" for="tCaption">Caption</label><input id="tCaption" maxlength="80" placeholder="Your text" spellcheck="false"></div>
       <div class="row"><label class="label" for="tDate">Date</label><input id="tDate" type="date"></div>
@@ -133,6 +136,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
 /*__TAPE__*/
 /*__OUTRUN__*/
 /*__MEDIA__*/
+/*__SOUND__*/
 </script>
 <script>
 /*__ENGINE__*/

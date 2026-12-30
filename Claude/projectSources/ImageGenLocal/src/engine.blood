@@ -35,8 +35,14 @@ pub fn lumen_trace(style: u32, seed: u32, shape: [f32], mut pts: [f32], mut dots
 
 /// Writes everything of an MP4 that comes before its frames. See [[lumen.mp4_head]].
 @export("lumen_mp4_head")
-pub fn lumen_mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], mut out: [u8]) -> u32 {
-    lumen.mp4_head(info, sizes, keys, times, codec, mut out).to_u32()
+pub fn lumen_mp4_head(info: [u32], sizes: [u32], keys: [u8], times: [u32], codec: [u8], sound: [u32], packets: [u32], groups: [u32], voice: [u8], mut out: [u8]) -> u32 {
+    lumen.mp4_head(info, sizes, keys, times, codec, sound, packets, groups, voice, mut out).to_u32()
+}
+
+/// One channel of a loop through the worn tape. See [[lumen.tape_sound]].
+@export("lumen_tape_sound")
+pub fn lumen_tape_sound(src: [f32], ctl: [f32], rate: f32, sfx: f32, wear: f32, crackle: f32, seed: u32, channel: u32, mut out: [f32]) {
+    lumen.tape_sound(src, ctl, rate, sfx, wear, crackle, seed, channel, mut out)
 }
 
 @export("lumen_crc32")
@@ -62,7 +68,8 @@ pub fn root(flag: u32) -> u32 {
         lumen_palette(lumen_seed(bytes), mut wide)
         lumen_gradient(bytes, mut floats)
         lumen_trace(0, 0, shape, mut floats, mut more, mut glyphs, mut counts)
-        let _ = lumen_mp4_head(words, words, bytes, words, bytes, mut wide)
+        let _ = lumen_mp4_head(words, words, bytes, words, bytes, words, words, words, bytes, mut wide)
+        lumen_tape_sound(shape, shape, 1.0, 0.0, 0.0, 0.0, 0, 0, mut floats)
         let _ = lumen_crc32(0, bytes)
         let _ = lumen_png_rows(bytes, 1, 1, 4, mut wide)
     }

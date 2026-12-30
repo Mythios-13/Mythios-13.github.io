@@ -57,21 +57,27 @@ async function encodeMp4(job, config) {
   let setup;
   if (vp9) setup = new Uint8Array([1, 0, 0, 0, 0, +config.codec.split('.')[2], (8 << 4) | (1 << 1) | full, color[0], color[1], color[2], 0, 0]);
   else { const d = meta?.description; if (!d) throw new Error('The browser gave no H.264 header'); setup = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d); }
-  return new Blob([core.mp4Head([w, h, fps * 1000, 1000, vp9 ? 1 : 0, ...color], out, setup), ...out.map(f => f.data)], { type: 'video/mp4' });
+  /* Picture and sound alternate, a group of 30 frames at a time, so players need not jump about. */
+  const sound = job.sound ? await encodeSound(job.sound, job.repeat, job.signal) : null, groups = [], body = []; if (job.sound && !sound) job.silent = true;
+  for (let i = 0, p = 0; i < out.length; i += 30) { for (const f of out.slice(i, i + 30)) body.push(f.data); if (!sound) continue;
+    const end = i + 30 >= out.length ? sound.packets.length : Math.min(sound.packets.length, Math.ceil(((i + 30) / fps * RATE + sound.info[4]) / sound.info[3])); groups.push(end - p); while (p < end) body.push(sound.packets[p++]); }
+  return new Blob([core.mp4Head([w, h, fps * 1000, 1000, vp9 ? 1 : 0, ...color], out, setup, sound, groups), ...body], { type: 'video/mp4' });
 }
 
 /* For browsers without WebCodecs, or pages not served over https: records in real time. */
 async function recordLive(job) {
-  const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+  const type = [...(job.sound ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus'] : ['video/mp4;codecs=avc1.640033']), 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
   if (!type || !job.canvas.captureStream) throw new Error('This browser cannot make videos. Try PNG frames.');
   await job.draw(0);
-  const stream = job.canvas.captureStream(job.fps), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: job.bitrate }), parts = [];
+  const stream = job.canvas.captureStream(job.fps); let ctx = null, node = null;
+  if (job.sound) { ctx = new AudioContext({ sampleRate: RATE }); await ctx.resume(); const b = ctx.createBuffer(2, job.sound[0].length, RATE), to = ctx.createMediaStreamDestination(); job.sound.forEach((c, i) => b.copyToChannel(c, i)); node = ctx.createBufferSource(); node.buffer = b; node.loop = true; node.connect(to); stream.addTrack(to.stream.getAudioTracks()[0]); }
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: job.bitrate }), parts = [];
   rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   const ended = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('Recording failed')); });
-  rec.start(1000); const start = performance.now(), length = job.frames / job.fps * 1000; let failure = null;
+  rec.start(1000); node?.start(); const start = performance.now(), length = job.frames / job.fps * 1000; let failure = null;
   try { for (;;) { const gone = performance.now() - start; if (gone >= length) break; if (job.signal.aborted) throw new DOMException('Cancelled', 'AbortError'); const i = Math.floor(gone / 1000 * job.fps); await job.draw(i); job.progress(i + 1); await new Promise(r => setTimeout(r, Math.max(0, (i + 1) * 1000 / job.fps - (performance.now() - start)))); } }
   catch (e) { failure = e; }
-  if (rec.state !== 'inactive') rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); if (failure) throw failure;
+  if (rec.state !== 'inactive') rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); ctx?.close(); if (failure) throw failure;
   return new Blob(parts, { type: type.split(';')[0] });
 }
 

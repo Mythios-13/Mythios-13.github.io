@@ -31,7 +31,7 @@ async function openMedia(file, limit) {
   try {
     if (!video && !photo) throw new Error('Choose a photo (JPEG, PNG, WebP, AVIF…) or a video (MP4, WebM, MOV).');
     const m = await (video && !file.type.startsWith('image/') ? openVideo(file, url, limit) : openPhoto(file, url, Math.min(limit, 6144)));
-    return { ...m, name: file.name || 'Pasted picture', url, frame: 0, stamp: Math.random() };
+    return { ...m, sound: m.video ? await readSound(file) : null, name: file.name || 'Pasted picture', url, frame: 0, stamp: Math.random() };
   } catch (e) { URL.revokeObjectURL(url); throw e; }
 }
 function closeMedia(m) { if (!m) return; if (m.video) { m.video.pause(); m.video.removeAttribute('src'); m.video.load(); } URL.revokeObjectURL(m.url); }

@@ -7,6 +7,7 @@ Procedural wallpaper and overlay generator, in one HTML file: open `dist/index.h
 - `web/tape.js`: the Camcorder style (viewfinder text, tape glitches).
 - `web/outrun.js`: the Outrun style (road, rocks, chrome title).
 - `web/media.js`: the visitor's photo or video as Camcorder footage, read in the page only.
+- `web/sound.js`: the imported video's sound and tape faults in time with the glitches (`src/sound.blood` does the processing).
 - `web/motion.js`: animation and video export (WebCodecs to MP4, or real-time recording where WebCodecs is missing; serve over https). `src/mp4.blood` writes the MP4 index.
 - `web/custom.js`: custom code (JavaScript in a worker, or GLSL). `web/app.js`: the interface.
 
