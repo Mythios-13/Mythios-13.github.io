@@ -96,6 +96,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minma
 .track input[type=range]::-webkit-slider-runnable-track { background: #45443f; } .track input[type=range]::-moz-range-track { background: #45443f; }
 :is(#tapeGroup, #titleGroup) .row > input:not([type=color]), :is(#tapeGroup, #titleGroup) select { flex: 1; width: 0; min-width: 0; } #tapeGroup .chips { margin-top: 10px; }
 :is(#tapeGroup, #titleGroup) select { height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--well); color: inherit; font: inherit; } #tColor { width: 56px; padding: 3px; }
+#mName { margin-top: 8px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+#drop { position: absolute; inset: 12px; z-index: 4; display: grid; place-items: center; border: 2px dashed var(--text); border-radius: 12px; background: rgb(18 18 17 / .85); font-size: 18px; pointer-events: none; }
 #glyphRow input { flex: 1; width: 0; }
 #notice { position: absolute; left: 50%; bottom: 96px; translate: -50% 8px; max-width: 80%; padding: 8px 14px; border-radius: 8px; background: var(--text); color: #171716; opacity: 0; pointer-events: none; transition: opacity .15s, translate .15s; }
 #notice.on { opacity: 1; translate: -50% 0; }
@@ -185,6 +187,7 @@ h3 { font-size: 12px; font-weight: 600; color: var(--dim); padding: 8px 6px 4px;
   <nav id="styles" aria-label="Style"></nav>
   <section id="stage" aria-label="Preview">
     <div id="view"><canvas id="canvas"></canvas></div>
+    <div id="drop" hidden>Drop a photo or a video to film it</div>
     <div id="transport">
       <button id="play" title="Play or pause (K)">Play</button>
       <input type="range" id="scrub" min="0" max="1" step="0.0001" value="0" aria-label="Position in the loop">
@@ -235,6 +238,12 @@ h3 { font-size: 12px; font-weight: 600; color: var(--dim); padding: 8px 6px 4px;
     <section id="tapeGroup" hidden>
       <h2>Viewfinder</h2>
       <div class="row"><label class="label" for="tFootage">Footage</label><select id="tFootage"></select></div>
+      <div class="row"><span class="label">Your file</span><button id="mPick">Import photo or video</button><input id="mFile" type="file" accept="image/*,video/*,.heic,.heif,.mkv,.mov" hidden></div>
+      <div id="mBox" hidden>
+        <p id="mName"></p>
+        <div class="row"><span class="label">Framing</span><div class="chips tight" id="mFit" role="group" aria-label="Framing"><button data-v="fill">Fill</button><button data-v="fit">Whole picture</button></div></div>
+        <div class="chips" id="mTools"><button id="mSize">Use its size</button><button id="mLength">Use its length</button></div>
+      </div>
       <div class="row"><label class="label" for="tStatus">Status</label><input id="tStatus" maxlength="40" placeholder="REC, PLAY, PAUSE…" spellcheck="false"></div>
       <div class="row"><label class="label" for="tCaption">Caption</label><input id="tCaption" maxlength="80" placeholder="Your text" spellcheck="false"></div>
       <div class="row"><label class="label" for="tDate">Date</label><input id="tDate" type="date"></div>
@@ -585,7 +594,7 @@ const DOTS = '0000000000 00005f0000 0007000700 147f147f14 242a7f2a12 2313086462 
 const MARKS = { '\u0301': [[3, -3], [2, -2]], '\u0300': [[1, -3], [2, -2]], '\u0302': [[2, -3], [1, -2], [3, -2]], '\u0308': [[1, -2], [3, -2]], '\u0303': [[1, -2], [2, -3], [3, -2]], '\u030a': [[2, -3], [2, -2]], '\u0327': [[2, 7], [1, 8]] };
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DATE_STYLES = { us: 'DEC. 24 1998', eu: '24.12.1998', iso: '1998-12-24', short: "24 DEC '98" };
-const TAPE = { footage: 'waves', status: 'REC', caption: '', date: '1998-12-24', time: '23:47:05', dateStyle: 'us', h12: true, runs: true, showDate: true, showTime: true, counter: true, battery: true, frame: true, color: '#ffffff' };
+const TAPE = { footage: 'waves', status: 'REC', caption: '', date: '1998-12-24', time: '23:47:05', dateStyle: 'us', h12: true, runs: true, showDate: true, showTime: true, counter: true, battery: true, frame: true, color: '#ffffff', fit: 'fill' };
 
 /* What the viewfinder says after `seconds` of recording. */
 function tapeText(tape, seconds) {
@@ -632,10 +641,11 @@ function drawTapeText(canvas, w, h, t, scale) {
 
 /* Everything the shader needs at moment t of a loop of `dur` seconds. Whole repeats keep the loop closed. */
 function tapeMotion(t, dur, f, seed) {
-  const start = 0.2 + f.evolve, slots = Math.max(1, Math.round(dur / 1.4)), first = Math.floor(start), place = start + t * slots, a = Math.PI * 2 * t, c = Math.max(1, Math.round(dur / 4)), s = f.shake / 100;
+  /* Slower also means rarer: an accident lasts a little longer, and the calm between two grows much more. */
+  const pace = Math.max(f.pace, 0) / 100, hold = pace < 1 ? Math.sqrt(Math.max(pace, 0.04)) : 1, start = 0.2 * hold + f.evolve, slots = pace ? Math.max(1, Math.round(dur / 1.4 * pace)) : 0, first = Math.floor(start), place = start + t * slots, a = Math.PI * 2 * t, c = Math.max(1, Math.round(dur / 4)), s = f.shake / 100;
   return {
-    uPhase: place - Math.floor(place), uSlot: first + (Math.floor(place) - first) % slots, uTick: Math.floor(t * dur * 24 + 1e-6) + Math.floor(f.evolve * 24),
-    uRoll: (((seed >>> 8 & 255) / 256 + t * Math.max(1, Math.round(dur / 6)) + f.evolve * 0.3) % 1 + 1) % 1,
+    uPhase: place - Math.floor(place), uSlot: slots ? first + (Math.floor(place) - first) % slots : first, uHold: hold, uBeat: Math.floor(t * dur * 24 * pace + 1e-6) + Math.floor(f.evolve * 24), uTick: Math.floor(t * dur * 24 + 1e-6) + Math.floor(f.evolve * 24),
+    uRoll: (((seed >>> 8 & 255) / 256 + t * (pace ? Math.max(1, Math.round(dur / 6 * pace)) : 0) + f.evolve * 0.3) % 1 + 1) % 1,
     uShake: [0.013 * s * (Math.sin(a * c + 1) + 0.5 * Math.sin(a * (2 * c + 1) + 2)), 0.016 * s * (Math.sin(a * c + 4) + 0.5 * Math.sin(a * (3 * c + 1)))],
     tTrack: f.track / 100, tGlitch: f.glitch / 100, tJitter: f.jitter / 100, tBleed: f.bleed / 100, tWear: f.wear / 100, tHead: f.head / 100, tFade: f.faded / 100, tShake: s
   };
@@ -645,7 +655,7 @@ FIELDS.blue = `vec4 field(vec2 p){ return vec4(0.004, 0.012, 0.62, 1.0); }`;
 
 GLSL.tape = () => HEAD + FIELD_LIB + `
 uniform sampler2D uFoot, uOsd; uniform vec2 uShake;
-uniform float uTick, uPhase, uSlot, uRoll, tTrack, tGlitch, tJitter, tBleed, tWear, tHead, tFade, tShake;
+uniform float uTick, uBeat, uHold, uPhase, uSlot, uRoll, tTrack, tGlitch, tJitter, tBleed, tWear, tHead, tFade, tShake;
 const mat3 TO = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
 const mat3 FROM = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
 vec3 dice(float a, float b, float c){ return hash3(vec3(a, b, c + uSeed.x * 97.0)); }
@@ -657,21 +667,21 @@ vec4 shot(vec2 p){
 }
 void main(){
   vec2 st = vec2(uv.x, 1.0 - uv.y); float sh = min(uSize.x, uSize.y), wide = sh / uSize.x, line = floor(st.y * uSize.y / sh * 480.0), y = st.y;
-  vec3 r = dice(line, uTick, 1.0), g = dice(uSlot, 3.0, 5.0), beat = dice(uTick, 8.0, 9.0);
+  vec3 r = dice(line, uBeat, 1.0), g = dice(uSlot, 3.0, 5.0), beat = dice(uBeat, 8.0, 9.0);
   /* One possible accident per slot of time: tearing, rolling, colour loss or a storm of dropouts. */
-  float on = step(g.x, tGlitch * 1.1 - 0.02) * smoothstep(0.0, 0.05, uPhase) * (1.0 - smoothstep(0.3 + 0.4 * g.z, 0.36 + 0.4 * g.z, uPhase));
+  float when = uPhase / uHold, on = step(g.x, tGlitch * 1.1 - 0.02) * smoothstep(0.0, 0.05, when) * (1.0 - smoothstep(0.3 + 0.4 * g.z, 0.36 + 0.4 * g.z, when));
   float amp = on * (0.45 + 0.55 * beat.x) * (0.5 + tGlitch); int kind = int(g.y * 4.0);
-  float dx = (r.x - 0.5) * 0.010 * tJitter + sin(line * 0.045 + uTick * 1.3) * 0.0028 * tJitter;
+  float dx = (r.x - 0.5) * 0.010 * tJitter + sin(line * 0.045 + uBeat * 1.3) * 0.0028 * tJitter;
   float black = 0.0, snow = 0.0, hueTurn = 0.0, storm = 0.0;
   float d = abs(y - uRoll); d = min(d, 1.0 - d); float band = exp(-d * d / 0.0022) * tTrack;
   dx += band * ((r.y - 0.5) * 0.16 + 0.05); snow += band * step(0.42, dice(line, uTick, 12.0).x) * 0.9;
   float foot = smoothstep(1.0 - 0.045 * min(tHead * 1.6, 2.0), 1.0, y) * step(0.001, tHead);
   dx += foot * (0.10 + 0.26 * foot * tHead + (r.z - 0.5) * 0.10); snow += foot * 0.45;
   if (on > 0.0) {
-    dx += amp * 0.035 * sin(y * 9.0 + uTick * 0.9);
-    if (kind == 0 || kind == 3) { float n = 5.0 + 16.0 * g.z, blk = floor(y * n + beat.y * 3.0); vec3 b = dice(blk, floor(uTick / 2.0), uSlot + 20.0); if (b.x < 0.5) { dx += (b.y - 0.5) * 0.55 * amp; hueTurn += (b.z - 0.5) * 2.0 * amp; } }
-    if (kind == 1) { float off = fract(uPhase * 2.6) * on; y = fract(y + (g.z > 0.5 ? off : 1.0 - off)); black = 1.0 - smoothstep(0.012, 0.03, min(y, 1.0 - y)); dx += amp * 0.12 * exp(-min(y, 1.0 - y) * 14.0); }
-    if (kind == 2) hueTurn += amp * (2.2 + 1.5 * sin(line * 0.02 + uTick));
+    dx += amp * 0.035 * sin(y * 9.0 + uBeat * 0.9);
+    if (kind == 0 || kind == 3) { float n = 5.0 + 16.0 * g.z, blk = floor(y * n + beat.y * 3.0); vec3 b = dice(blk, floor(uBeat / 2.0), uSlot + 20.0); if (b.x < 0.5) { dx += (b.y - 0.5) * 0.55 * amp; hueTurn += (b.z - 0.5) * 2.0 * amp; } }
+    if (kind == 1) { float off = fract(when * 2.6) * on; y = fract(y + (g.z > 0.5 ? off : 1.0 - off)); black = 1.0 - smoothstep(0.012, 0.03, min(y, 1.0 - y)); dx += amp * 0.12 * exp(-min(y, 1.0 - y) * 14.0); }
+    if (kind == 2) hueTurn += amp * (2.2 + 1.5 * sin(line * 0.02 + uBeat));
     if (kind == 3) storm = amp;
   }
   vec2 p = vec2(st.x + dx * wide, y);
@@ -685,7 +695,7 @@ void main(){
   float cell = st.x / wide * 480.0; vec3 n = dice(floor(cell / 1.6), line, uTick + 31.0);
   float lum = yiq.x + (n.x - 0.5) * 0.30 * tWear * (0.5 + 0.5 * a.a), light = 0.0; snow = min(snow + storm * 0.25, 1.5);
   light += snow * smoothstep(0.35, 1.0, dice(floor(cell / (3.0 + 9.0 * r.x)), line, uTick + 57.0).x);
-  vec3 q = dice(floor(line / 2.0), uTick, 71.0); if (q.x < 0.011 * tWear + 0.10 * storm) { float x = (st.x - q.y) / (0.04 + 0.30 * q.z * q.z); light += step(0.0, x) * exp(-3.0 * x) * step(0.25, n.y) * 0.9; }
+  vec3 q = dice(floor(line / 2.0), uBeat, 71.0); if (q.x < 0.011 * tWear + 0.10 * storm) { float x = (st.x - q.y) / (0.04 + 0.30 * q.z * q.z); light += step(0.0, x) * exp(-3.0 * x) * step(0.25, n.y) * 0.9; }
   vec3 c = FROM * vec3(lum, iq); c = mix(c, c * 0.80 + vec3(0.075, 0.065, 0.085) * a.a, tFade) + light;
   c = clamp(c, 0.0, 1.0) * (1.0 - black); outColor = vec4(c * c, clamp(max(max(a.a, light), black), 0.0, 1.0));
 }`;
@@ -723,11 +733,12 @@ function outrunMotion(t, dur, f, speed, motion) {
   let far = 1, show = 1;
   if (motion === 'toward' || motion === 'away') { let u = 2 * ((0.5 + t * turns) % 1) - 1; if (motion === 'away') u = -u; far = Math.exp(-(3.2 * u ** 3 + 0.35 * u)); show = smooth(-1, -0.7, u) * (1 - smooth(0.6, 0.88, u)); }
   if (motion === 'float') far = 1 - 0.07 * Math.sin(2 * Math.PI * t * turns);
-  return { uAdvance: !speed ? 0 : speed > 0 ? lap * t : lap * ((1 - t) % 1), uLap: lap, uFar: far, uShow: show, oHorizon: f.horizon / 100, oSun: f.sun / 100, oStripes: f.stripes, oPeaks: f.peaks / 100, oRocks: f.rocks / 100, oRockSize: f.rockSize / 100, oRoad: f.road / 100, oTitle: f.titleSize / 100, oTitleY: f.titleY / 100 };
+  return { uAdvance: !speed ? 0 : speed > 0 ? lap * t : lap * ((1 - t) % 1), uLap: lap, uFar: far, uShow: show, oHorizon: f.horizon / 100, oSun: f.sun / 100, oStripes: f.stripes, oPeaks: f.peaks / 100, oRocks: f.rocks / 100, oRockSize: f.rockSize / 100, oRoad: f.road / 100, oTitle: f.titleSize / 100, oTitleY: f.titleY / 100,
+    oCity: f.city / 100, oPalms: f.palms / 100, oBend: f.bends / 100 * 0.62 * Math.sin(2 * Math.PI * t * turns + 1.1), oMirror: f.mirror / 100, oCar: f.car / 100, oSway: 0.05 * Math.sin(4 * Math.PI * t * turns + 0.6) };
 }
 
 FIELDS.outrun = `
-uniform sampler2D uTitle; uniform float uTitleRatio, uAdvance, uLap, uFar, uShow, oHorizon, oSun, oStripes, oPeaks, oRocks, oRockSize, oRoad, oTitle, oTitleY;
+uniform sampler2D uTitle; uniform float uTitleRatio, uAdvance, uLap, uFar, uShow, oHorizon, oSun, oStripes, oPeaks, oRocks, oRockSize, oRoad, oTitle, oTitleY, oCity, oPalms, oBend, oMirror, oCar, oSway;
 const float EYE = 0.85; const int FACES = 12;
 vec3 roll(float a, float b){ return hash3(vec3(a, b, uSeed.x * 91.0 + 13.0)); }
 /* A line of half width w around whole numbers of v, filtered for a pixel that covers fw. */
@@ -738,17 +749,49 @@ vec4 facet(int k, vec3 id){ float i = float(k) + 0.5, z = 1.0 - 2.0 * i / float(
   return vec4(normalize(vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z).xzy + j * 0.75), 0.68 + 0.30 * roll(i, id.y * 700.0 + id.z).x); }
 vec3 sky(float v){ return mix(mix(pal(0.0) * 0.30, pal(0.22) * 0.55, smoothstep(0.0, 0.65, v)), pal(0.5) * 0.85, pow(clamp(v, 0.0, 1.0), 3.2) * 0.8); }
 
+/* How far the road has turned aside at depth t. On screen it settles to a constant at the horizon. */
+float bend(float t){ return oBend * t * t / (t + 16.0); }
+float rockDepth;
+
+/* A palm, base at the origin, 1 unit tall; px is the size of a pixel. Answers coverage and light. */
+vec2 palm(vec2 q, float px, vec2 h){
+  float lean = (h.x - 0.5) * 0.36, cx = lean * q.y * q.y, wide = mix(0.026, 0.012, q.y) * (1.0 + 0.16 * abs(fract(q.y * 22.0) - 0.5));
+  float a = clamp((wide - abs(q.x - cx)) / px + 0.5, 0.0, 1.0) * step(0.0, q.y) * step(q.y, 0.99), light = a * smoothstep(0.35, 1.0, (q.x - cx) / wide * (h.y > 0.5 ? 1.0 : -1.0));
+  vec2 r = q - vec2(lean, 0.98); float s1 = r.x < 0.0 ? -1.0 : 1.0;
+  for (int k = 0; k < 5; k++) { float f = float(k), turn = 0.95 - f * 0.42 + 0.22 * (fract(h.y * 17.0 + f * 0.37 + s1 * 0.21) - 0.5), len = 0.46 - 0.035 * abs(f - 1.5), run = len * cos(turn) + 0.05, s = abs(r.x) / run;
+    if (s > 1.0) continue; float y = len * (sin(turn) * s * 1.25 - 0.95 * s * s), hang = 0.085 * pow(max(sin(PI * min(s * 0.93 + 0.06, 1.0)), 0.0), 0.7) * (0.45 + 0.55 * abs(fract(s * 13.0 + f * 0.3) * 2.0 - 1.0)), d = y - r.y;
+    float c = clamp(d / px + 0.5, 0.0, 1.0) * clamp((hang - d) / px + 0.5, 0.0, 1.0); a = max(a, c); light = max(light, c * exp(-max(d, 0.0) * 90.0)); }
+  return vec2(a, light);
+}
+
+/* A wedge-shaped car seen from behind: q in road units, base at y = 0. */
+vec4 car(vec2 q, float px){
+  float x = abs(q.x), a = 0.0; vec3 c = vec3(0.0);
+  #define FILL(D, C) { float m = clamp(-(D) / px + 0.5, 0.0, 1.0); c = mix(c, C, m); a = max(a, m); }
+  #define BOX(P, B, R) (length(max(abs(P) - (B) + (R), 0.0)) + min(max(abs((P).x) - (B).x + (R), abs((P).y) - (B).y + (R)), 0.0) - (R))
+  vec3 dark = pal(0.05) * 0.05, rim = pal(0.72);
+  FILL(BOX(vec2(x - 0.385, q.y - 0.075), vec2(0.09, 0.075), 0.02), vec3(0.003))
+  float top = (q.y - 0.40) / 0.21; FILL(max(max(x - mix(0.375, 0.255, top), q.y - 0.61), 0.38 - q.y), dark + rim * 0.55 * smoothstep(0.93, 1.0, top))
+  FILL(max(max(x - mix(0.335, 0.235, top), q.y - 0.585), 0.425 - q.y), mix(pal(0.10) * 0.12, pal(0.62) * 0.55, smoothstep(0.1, 1.0, top) * (0.55 + 0.45 * step(0.5, fract(q.y * 42.0)))))
+  float body = BOX(vec2(x, q.y - 0.235), vec2(0.505, 0.180), 0.055); FILL(body, pal(0.12) * 0.12 + dark + rim * 0.9 * smoothstep(0.385, 0.415, q.y) + pal(0.5) * 0.25 * smoothstep(0.46, 0.505, x))
+  FILL(BOX(vec2(x, q.y - 0.495), vec2(0.475, 0.013), 0.01), dark + rim * 0.8 * smoothstep(0.493, 0.506, q.y)) FILL(BOX(vec2(x - 0.36, q.y - 0.45), vec2(0.014, 0.04), 0.004), dark)
+  FILL(BOX(vec2(x, q.y - 0.305), vec2(0.455, 0.052), 0.015), vec3(0.004))
+  float lamp = clamp(-BOX(vec2(x - 0.305, q.y - 0.305), vec2(0.14, 0.042), 0.01) / px + 0.5, 0.0, 1.0); c = mix(c, mix(vec3(1.0, 0.03, 0.05), pal(0.6), 0.35) * (1.4 + 0.8 * exp(-pow((x - 0.305) * 9.0, 2.0))) * mix(0.12, 1.0, smoothstep(0.18, 0.36, abs(fract(q.y * 48.0) - 0.5) * 2.0)), lamp);
+  FILL(BOX(vec2(x, q.y - 0.175), vec2(0.085, 0.030), 0.006), pal(1.0) * 0.35) FILL(BOX(vec2(x - 0.24, q.y - 0.125), vec2(0.035, 0.016), 0.015), vec3(0.05))
+  return vec4(c * a, a);
+}
+
 vec4 rocks(vec3 rd, float ground, float pix, vec3 fog){
   float best = 1e9, rad = 0.0; vec3 at = vec3(0.0), id = vec3(0.0); float cell = floor(uAdvance), sub = uAdvance - cell;
   for (int i = -1; i < 40; i++) { float row = mod(cell + float(i), uLap), depth = float(i) - sub;
     for (int s = 0; s < 2; s++) { float side = s == 0 ? -1.0 : 1.0; vec3 h = roll(row + 5.0, side * 3.0); if (h.x > oRocks) continue;
       vec3 q = roll(row + 5.0, side * 7.0 + 40.0); float r = (0.20 + 0.95 * q.x * q.x) * oRockSize * smoothstep(38.0, 27.0, depth);
-      vec3 c = vec3(side * (oRoad * 1.35 + r * 1.25 + 0.15 + 5.5 * h.y * h.y), r * 0.34, depth + 0.2 + 0.6 * h.z) - vec3(0.0, EYE, 0.0);
+      vec3 c = vec3(side * (oRoad * 1.35 + r * 1.25 + 0.15 + 5.5 * h.y * h.y), r * 0.34, depth + 0.2 + 0.6 * h.z) - vec3(0.0, EYE, 0.0); if (oBend != 0.0) c.x += bend(c.z);
       float b = dot(rd, c), m = dot(c, c) - b * b; if (m > r * r * 2.1 || b < -r * 1.45) continue;
       float near = -1e9, off = 1e9; vec3 key = vec3(q.y, q.z, h.z);
       for (int k = 0; k < FACES; k++) { vec4 f = facet(k, key); float dn = dot(rd, f.xyz), t = (f.w * r + dot(c, f.xyz)) / dn; if (dn < 0.0) near = max(near, t); else off = min(off, t); }
       if (near < off && near > 0.06 && near < best && near < ground) { best = near; at = c; id = key; rad = r; } } }
-  if (best > 1e8) return vec4(0.0);
+  if (best > 1e8) return vec4(0.0); rockDepth = min(rockDepth, best * rd.z);
   vec3 p = rd * best - at, n = vec3(0.0); float e = 1e9; int hit = 0; float low = 1e9;
   for (int k = 0; k < FACES; k++) { vec4 f = facet(k, id); float d = f.w * rad - dot(p, f.xyz); if (d < low) { low = d; hit = k; n = f.xyz; } }
   for (int k = 0; k < FACES; k++) if (k != hit) { vec4 f = facet(k, id); float c = dot(f.xyz, n); e = min(e, (f.w * rad - dot(p, f.xyz)) / sqrt(max(1.0 - c * c, 1e-4))); }
@@ -759,7 +802,7 @@ vec4 rocks(vec3 rd, float ground, float pix, vec3 fog){
 }
 
 vec4 field(vec2 p){
-  float sh = min(uSize.x, uSize.y), pix = 1.0 / sh, tall = uSize.y / sh, wide = uSize.x / sh, hor = (oHorizon - 0.5) * tall, up = hor - p.y; vec3 c, haze = pal(0.5) * 0.62;
+  float sh = min(uSize.x, uSize.y), pix = 1.0 / sh, tall = uSize.y / sh, wide = uSize.x / sh, hor = (oHorizon - 0.5) * tall, up = hor - p.y; vec3 c, haze = pal(0.5) * 0.62; rockDepth = 1e8;
   float v = 1.0 - up / max(hor + tall * 0.5, 0.01);
   if (up > 0.0) {
     c = sky(v);
@@ -772,21 +815,90 @@ vec4 field(vec2 p){
     for (int l = 0; l < 2; l++) { float a = float(l), f = mix(5.5, 9.0, a), x = p.x * f + 31.0 * a, open = mix(0.35, 1.0, smoothstep(0.05, 0.75, abs(p.x))), y = (ridge(x, 3.0 + a) * 0.8 + 0.2 * ridge(x * 3.0, 8.0 + a)) * mix(0.23, 0.12, a) * oPeaks * open;
       float e = y - up, in1 = clamp(e / pix + 0.5, 0.0, 1.0); vec3 m = mix(pal(0.05) * 0.10, haze * 0.65, exp(-up * mix(16.0, 26.0, a)) * 0.8);
       m += pal(0.55) * 0.8 * exp(-max(e, 0.0) / (0.0016 * uWidth)) * mix(0.5, 0.9, a); c = mix(c, m, in1); }
+    if (oCity > 0.0) for (int l = 0; l < 2; l++) { float a = float(l), f = mix(30.0, 19.0, a), x = p.x * f + 57.0 * a, i = floor(x), u = fract(x); vec3 h = roll(i, 21.0 + a), h2 = roll(i, 25.0 + a);
+      float top = (0.05 + 0.24 * h.x * h.x) * (0.28 + 0.72 * exp(-p.x * p.x * 5.0)) * mix(1.0, 0.62, a) * oCity, side = 0.04 + 0.12 * h.y, px = pix * f;
+      if (h.z > 0.72) top += 0.028 * oCity * step(abs(u - 0.5), 0.05 + px * 0.5) * mix(1.0, 0.6, a);
+      float m = clamp((min(u, 1.0 - u) - side) / px + 0.5, 0.0, 1.0) * clamp((top - up) / pix + 0.5, 0.0, 1.0); vec3 k = mix(pal(0.08) * 0.07, haze * 0.55, exp(-up * 24.0) * 0.8);
+      vec2 g = vec2(u * floor(4.0 + 5.0 * h2.x), up * 150.0), w = abs(fract(g) - 0.5); float lit = step(0.62, roll(floor(g.x) + i * 13.0, floor(g.y) + 90.0 * a).x) * step(max(w.x, w.y), 0.3) * step(up, top - 0.006);
+      k += mix(pal(1.0), pal(0.6), h2.y) * mix(lit, 0.13, clamp(pix * 150.0 * 1.4 - 0.5, 0.0, 1.0)) * 0.75; k += pal(0.6) * 0.7 * exp(-abs(top - up) / 0.0018) * step(h.z, 0.72); c = mix(c, k, m); }
   } else {
-    float t = EYE / max(-up, 1e-4), x = p.x * t, z = t + uAdvance, fx = t * pix, fz = t * t / EYE * pix, w = 0.010 * uWidth, road = oRoad * 1.35, on = step(abs(x), road);
+    float t = EYE / max(-up, 1e-4), x = p.x * t - (oBend == 0.0 ? 0.0 : bend(t)), z = t + uAdvance, fx = t * pix, fz = t * t / EYE * pix, w = 0.010 * uWidth, road = oRoad * 1.35, on = step(abs(x), road);
     c = mix(pal(0.12) * 0.10, haze, exp(-(-up) * 11.0));
     c += sky(1.0 - (-up) * 0.9) * 0.10 + pal(0.75) * 0.22 * exp(-p.x * p.x / (0.02 + 0.05 * oSun * oSun)) * exp(up * 5.0) * step(0.001, oSun);
     float grid = max(lines(x - sign(x) * road, w, fx), lines(z, w, fz)) * (1.0 - on);
     float edge = (1.0 - smoothstep(max(w * 1.8, fx * 0.6) - fx * 0.6, max(w * 1.8, fx * 0.6) + fx * 0.6, abs(abs(x) - road))) * step(1e-3, road);
     float dash = (1.0 - smoothstep(max(w * 1.6, fx * 0.6) - fx * 0.6, max(w * 1.6, fx * 0.6) + fx * 0.6, abs(x))) * mix(smoothstep(0.0, fz + 0.02, fract(z * 0.5)) * (1.0 - smoothstep(0.42, 0.44 + fz, fract(z * 0.5))), 0.42, clamp(fz - 0.4, 0.0, 1.0)) * on;
     c = mix(c, c * 0.45, on); float fade = exp(-t * 0.045);
+    if (oMirror > 0.0) { float wob = 0.012 * sin(z * 9.0) * min(-up * 5.0, 1.0) + 0.006 * sin(z * 23.0 + x * 3.0), mu = -up * 0.92, r = 0.30 * oSun; vec2 q = vec2(p.x + wob, r * 0.66 - mu); float d = length(q), k = q.y / max(r, 1e-4); vec3 m = sky(1.0 - mu / max(hor + tall * 0.5, 0.01));
+      m = mix(m + pal(0.62) * 0.4 * exp(-max(d - r, 0.0) * 5.5) * step(1e-4, r), mix(pal(1.0), pal(0.55), smoothstep(-0.9, 0.75, k)), clamp((r - d) / 0.012 + 0.5, 0.0, 1.0) * (oStripes > 0.0 ? 1.0 - 0.8 * step(-0.25, k) * step(fract((k + 0.25) * oStripes * 0.8), clamp((k + 0.25) * 0.62, 0.0, 0.8)) : 1.0));
+      c = mix(c, m * 0.85, oMirror * mix(0.35, 0.85, on) * mix(0.45, 1.0, exp(up * 4.0))); }
     c += pal(0.5) * 1.25 * grid * fade + pal(0.62) * 1.7 * edge * (0.25 + 0.75 * fade) + pal(1.0) * 1.1 * dash * fade;
   }
-  if (oRocks > 0.0 && up < 1.3 * oRockSize + 0.1) { vec4 s = vec4(0.0); for (int i = 0; i < 4; i++) { vec2 o = (vec2(i & 1, i >> 1) - 0.5) * 0.5 + vec2(i == 1 || i == 2 ? 0.12 : -0.12, 0.0), q = p + o * pix; float u = hor - q.y; vec3 rd = vec3(q.x, u, 1.0); float l = length(rd); s += rocks(rd / l, u < 0.0 ? EYE / -u * l : 1e8, pix, haze); } s *= 0.25; c = c * (1.0 - s.a) + s.rgb; }
+  vec4 stone = vec4(0.0);
+  if (oRocks > 0.0 && up < 1.3 * oRockSize + 0.1) { vec4 s = vec4(0.0); for (int i = 0; i < 4; i++) { vec2 o = (vec2(i & 1, i >> 1) - 0.5) * 0.5 + vec2(i == 1 || i == 2 ? 0.12 : -0.12, 0.0), q = p + o * pix; float u = hor - q.y; vec3 rd = vec3(q.x, u, 1.0); float l = length(rd); s += rocks(rd / l, u < 0.0 ? EYE / -u * l : 1e8, pix, haze); } s *= 0.25; if (oPalms <= 0.0) c = c * (1.0 - s.a) + s.rgb; stone = s; }
+  if (oPalms > 0.0) { bool put = false; float cell = floor(uAdvance * 0.5), sub = uAdvance * 0.5 - cell;
+    for (int i = 19; i >= 0; i--) { float row = mod(cell + float(i), uLap * 0.5); for (int s = 0; s < 2; s++) { float side = s == 0 ? -1.0 : 1.0; vec3 h = roll(row + 70.0, side * 11.0), g = roll(row + 70.0, side * 17.0 + 50.0); float depth = (float(i) - sub + 0.55 * h.z) * 2.0 + 0.1;
+      if (!put && depth < rockDepth) { c = c * (1.0 - stone.a) + stone.rgb; put = true; }
+      if (h.x > oPalms || depth < 0.35) continue; float size = (2.3 + 1.5 * g.x) * smoothstep(38.0, 30.0, depth); vec2 q = (vec2(p.x, up) * depth + vec2(-(side * (oRoad * 1.35 + 0.34 + 1.1 * h.y * h.y) + bend(depth)), EYE)) / max(size, 1e-3);
+      if (abs(q.x) > 0.75 || q.y < 0.0 || q.y > 1.4) continue; vec2 m = palm(q, pix * depth / size, g.yz); vec3 k = mix(haze, pal(0.06) * 0.06 + pal(0.62) * 0.95 * m.y, exp(-depth * 0.04)); c = mix(c, k, m.x * smoothstep(0.35, 0.9, depth)); } }
+    if (!put) c = c * (1.0 - stone.a) + stone.rgb; }
+  if (oCar > 0.0) { float depth = 2.15, px = pix * depth / oCar; vec2 q = vec2(p.x * depth - oSway - bend(depth), up * depth + EYE) / oCar; c *= 1.0 - 0.8 * exp(-pow(q.x / 0.56, 4.0) - pow((q.y + 0.01) / 0.055, 2.0));
+    c += pal(0.5) * 0.9 * exp(-q.x * q.x * 3.2 - pow((q.y + 0.03) / 0.10, 2.0)) * step(q.y, 0.07); vec4 k = car(q, px); c = c * (1.0 - k.a) + k.rgb; }
   if (uShow > 0.0 && uTitleRatio > 0.0) { float w = min(wide * 0.86, tall * 0.5 * uTitleRatio) * oTitle / uFar, y = hor + ((oTitleY - 0.5) * tall - hor) / uFar; vec2 q = (p - vec2(0.0, y)) / vec2(w, w / uTitleRatio) + 0.5;
     vec2 gx = vec2(pix / w * float(textureSize(uTitle, 0).x), 0.0); if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) { vec4 o = textureLod(uTitle, q, max(log2(gx.x), 0.0)); o.a *= uShow; c = mix(c, o.rgb * 1.1, o.a); } }
   return vec4(c, 1.0);
 }`;
+
+/* The visitor's own photo or video as Camcorder footage. It is read in the page and never sent anywhere. */
+const IMAGE_NAMES = /\.(jpe?g|png|webp|gif|avif|bmp|svg|ico|heic|heif|tiff?|jxl)$/i, VIDEO_NAMES = /\.(mp4|m4v|mov|webm|mkv|avi|ogv|3gp|mpe?g|wmv|flv|mts|m2ts)$/i;
+const once = (target, good, bad, ms, late) => new Promise((ok, no) => {
+  const end = (f, v) => { clearTimeout(timer); target.removeEventListener(good, yes); target.removeEventListener(bad, nope); f(v); }, yes = () => end(ok), nope = () => end(no, new Error(late)), timer = setTimeout(nope, ms);
+  target.addEventListener(good, yes); target.addEventListener(bad, nope);
+});
+
+async function openPhoto(file, url, limit) {
+  const img = new Image(); img.src = url;
+  try { await img.decode(); } catch {
+    const kind = /hei[cf]/i.test(file.type + file.name) ? 'HEIC photos open only in Safari. Export it as JPEG, or set the iPhone camera to "Most Compatible".' : /\.(tiff?|jxl)$/i.test(file.name) ? 'This browser cannot open this photo format. Save it as JPEG or PNG.' : 'This photo cannot be opened: the file is damaged or in a format this browser does not know. Try JPEG or PNG.';
+    throw new Error(kind);
+  }
+  let w = img.naturalWidth || 1600, h = img.naturalHeight || 1200; const vector = /svg/i.test(file.type + file.name), k = vector ? Math.min(limit, 2560) / Math.max(w, h) : Math.min(1, limit / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = w = Math.max(1, Math.round(w * k)); c.height = h = Math.max(1, Math.round(h * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h);
+  return { source: c, w, h, video: null, length: 0, note: /gif$/i.test(file.type || file.name) ? 'Only the first picture of a GIF is used. For movement, use a video.' : '' };
+}
+
+async function openVideo(file, url, limit) {
+  const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  const help = 'This browser cannot play this video. Convert it to MP4 (H.264), which works everywhere.';
+  await once(v, 'loadeddata', 'error', 20000, help); if (!v.videoWidth) throw new Error(help);
+  if (v.videoWidth > limit || v.videoHeight > limit) throw new Error('This video is larger than this GPU can show. Reduce it to 4K or less.');
+  if (!Number.isFinite(v.duration)) { v.currentTime = 1e8; for (let i = 0; i < 60 && !Number.isFinite(v.duration); i++) await new Promise(r => setTimeout(r, 50)); v.currentTime = 0; await once(v, 'seeked', 'error', 5000, help).catch(() => {}); }
+  return { source: v, w: v.videoWidth, h: v.videoHeight, video: v, length: Number.isFinite(v.duration) ? v.duration : 0, note: '' };
+}
+
+async function openMedia(file, limit) {
+  if (!file.size) throw new Error('This file is empty.');
+  const url = URL.createObjectURL(file), video = file.type.startsWith('video/') || VIDEO_NAMES.test(file.name), photo = file.type.startsWith('image/') || IMAGE_NAMES.test(file.name);
+  try {
+    if (!video && !photo) throw new Error('Choose a photo (JPEG, PNG, WebP, AVIF…) or a video (MP4, WebM, MOV).');
+    const m = await (video && !file.type.startsWith('image/') ? openVideo(file, url, limit) : openPhoto(file, url, Math.min(limit, 6144)));
+    return { ...m, name: file.name || 'Pasted picture', url, frame: 0, stamp: Math.random() };
+  } catch (e) { URL.revokeObjectURL(url); throw e; }
+}
+function closeMedia(m) { if (!m) return; if (m.video) { m.video.pause(); m.video.removeAttribute('src'); m.video.load(); } URL.revokeObjectURL(m.url); }
+
+/* Moves a paused video to `at` seconds and waits until that picture is ready. */
+async function seekMedia(m, at) {
+  const v = m?.video; if (!v) return; v.pause(); const to = Math.min(m.length ? at % m.length : 0, Math.max(0, m.length - 0.002)) + 0.001;
+  if (Math.abs(v.currentTime - to) > 0.0005) { const ready = once(v, 'seeked', 'error', 8000, 'The video could not be read at this moment.'); v.currentTime = to; await ready; }
+  m.frame = v.currentTime;
+}
+
+GLSL.media = () => HEAD + `in vec2 uv; uniform sampler2D uMedia; uniform vec2 uSize, uFrame; uniform bool uFit; out vec4 outColor;
+void main(){ vec2 p = vec2(uv.x, 1.0 - uv.y) - 0.5; float have = uFrame.x / uFrame.y, want = uSize.x / uSize.y; bool wider = have > want;
+  p *= (wider != uFit) ? vec2(want / have, 1.0) : vec2(1.0, have / want);
+  vec2 e = (0.5 - abs(p)) * uFrame / max(fwidth(p) * uFrame, 1e-4); float in1 = clamp(min(e.x, e.y) + 0.5, 0.0, 1.0);
+  vec4 c = texture(uMedia, p + 0.5); outColor = vec4(c.rgb * c.a, c.a) * in1; if (uFit) outColor.a = max(outColor.a, 1.0 - in1); }`;
 
 </script>
 <script>
@@ -1019,9 +1131,19 @@ class Renderer {
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time] : 0, drift, loop, scene.road || 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit] : 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
     if (keys.ink !== inkKey) {
-      if (scene.kind === 'trace' || js) {
+      if (scene.kind === 'media') {
+        const m = scene.media.item, key = m.stamp + ':' + m.frame;
+        if (this.mediaKey !== key) {
+          if (!this.media || this.mediaSize !== m.w + 'x' + m.h) {
+            if (this.media) gl.deleteTexture(this.media); this.media = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.media); this.mediaSize = m.w + 'x' + m.h;
+            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+          }
+          gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
+        }
+        this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit' }, dst);
+      } else if (scene.kind === 'trace' || js) {
         const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
         if (this.traceKey !== traceKey) {
           let g;
@@ -1383,10 +1505,11 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 /* key: [label, min, max, step, default, unit]. Typed values may go past min and max. */
 const FORM = {
   flows: ['Count', 1, 600, 1, 220], bursts: ['Explosions', 0, 40, 1, 7],
-  glitch: ['Glitches', 0, 100, 1, 55, '%'], track: ['Tracking', 0, 100, 1, 45, '%'], jitter: ['Line jitter', 0, 100, 1, 30, '%'], bleed: ['Color bleed', 0, 100, 1, 50, '%'], wear: ['Tape noise', 0, 100, 1, 35, '%'],
+  glitch: ['Glitches', 0, 100, 1, 55, '%'], pace: ['Glitch speed', 0, 200, 1, 30, '%'], track: ['Tracking', 0, 100, 1, 45, '%'], jitter: ['Line jitter', 0, 100, 1, 30, '%'], bleed: ['Color bleed', 0, 100, 1, 50, '%'], wear: ['Tape noise', 0, 100, 1, 35, '%'],
   head: ['Bottom tear', 0, 100, 1, 45, '%'], faded: ['Faded color', 0, 100, 1, 30, '%'], shake: ['Hand shake', 0, 100, 1, 25, '%'], osd: ['Text size', 30, 250, 1, 100, '%'],
   speed: ['Speed', 0, 30, 0.5, 6], horizon: ['Horizon', 10, 90, 1, 60, '%'], sun: ['Sun size', 0, 250, 1, 100, '%'], stripes: ['Sun stripes', 0, 24, 1, 8], peaks: ['Mountains', 0, 250, 1, 100, '%'],
   rocks: ['Rocks', 0, 100, 1, 70, '%'], rockSize: ['Rock size', 10, 300, 1, 100, '%'], road: ['Road width', 0, 300, 1, 100, '%'], titleSize: ['Title size', 10, 300, 1, 100, '%'], titleY: ['Title height', 0, 100, 1, 30, '%'],
+  car: ['Car', 0, 200, 1, 0, '%'], palms: ['Palm trees', 0, 100, 1, 0, '%'], city: ['City', 0, 200, 1, 0, '%'], bends: ['Road bends', 0, 100, 1, 0, '%'], mirror: ['Reflections', 0, 100, 1, 0, '%'],
   freq: ['Frequency', 0.1, 8, 0.05, 2], length: ['Length', 10, 800, 5, 240], width: ['Width', 0.2, 20, 0.1, 2],
   warp: ['Turbulence', 0, 300, 1, 100, '%'], spread: ['Variation', 0, 300, 1, 100, '%'], evolve: ['Evolve', 0, 10, 0.01, 0],
   light: ['Light mix', 0, 100, 1, 60, '%'], soft: ['Softness', 0, 100, 1, 30, '%'], ink: ['Opacity', 0, 200, 1, 80, '%'],
@@ -1415,8 +1538,8 @@ const STYLES = [
   { id: 'beams', name: 'Beams', kind: 'trace', trace: 3, use: S, form: { flows: 150, width: 7, spread: 160, soft: 70, light: 85, ink: 70 } },
   { id: 'matrix', name: 'Matrix', kind: 'trace', trace: 5, use: ['flows', 'bursts', 'warp', 'freq', 'length', 'width', 'spread', 'evolve', 'light', 'ink'], names: { flows: 'Streams', warp: 'Blast size', freq: 'Flicker', width: 'Character size', spread: 'Depth' }, form: { flows: 230, width: 2.6, length: 250, freq: 2, light: 40, ink: 100 }, palette: 'Matrix' },
   { id: 'rain', name: 'Rain', kind: 'trace', trace: 4, use: S.filter(k => k !== 'pulse'), form: { flows: 260, width: 3, length: 160, light: 80 } },
-  { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
-  { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
+  { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'car', 'palms', 'city', 'bends', 'mirror', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
+  { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'pace', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
   { id: 'blank', name: 'Effects only', kind: 'field', use: [], form: {} },
   { id: 'custom', name: 'Custom', kind: 'custom', use: S, form: {} }
 ];
@@ -1437,6 +1560,7 @@ const formOf = s => ({ ...defaults(FORM), ...s.form });
 const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
 let state = { ...fresh(), ...store.get('state', {}) };
 state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.title = { ...TITLE, ...state.title };
+let media = null;
 let core, renderer, runner, exportRunner, custom = null;
 
 const formFor = id => ({ ...formOf(styleOf(id)), ...state.forms[id] }), form = () => formFor(state.style);
@@ -1477,7 +1601,8 @@ function valuesAt(t) {
 const roadParts = (f, t, colors = state.palette) => ({ road: { title: state.title, colors, motion: outrunMotion(t, state.anim.dur, f, formFor('outrun').speed, state.title.motion) } });
 /* What the Camcorder adds to a scene: the style it films, and the tape at moment t. */
 function tapeParts(f, t, seed) {
-  const id = state.tape.footage, blue = id === 'blue', s = blue ? { id: 'blue', kind: 'field' } : styleOf(id), g = blue ? defaults(FORM) : formFor(id), dur = state.anim.dur;
+  if (state.tape.footage === 'media' && media) return { foot: { style: 'media', kind: 'media', form: defaults(FORM), media: { item: media, fit: state.tape.fit } }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * state.anim.dur), motion: tapeMotion(t, state.anim.dur, f, seed) } };
+  const id = state.tape.footage, blue = id === 'blue' || id === 'media', s = blue ? { id: 'blue', kind: 'field' } : styleOf(id), g = blue ? defaults(FORM) : formFor(id), dur = state.anim.dur;
   return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + f.evolve }, ...(id === 'outrun' ? roadParts(g, t) : {}) }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * dur), motion: tapeMotion(t, dur, f, seed) } };
 }
 function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
@@ -1491,6 +1616,7 @@ function fit() {
 function paint(now) {
   queued = false; if (exporting) return;
   if (playing) { time = (time + Math.min(now - lastTick, 250) / 1000 / state.anim.dur) % 1; lastTick = now; showTime(); draw(); }
+  followMedia();
   const [w, h] = previewSize(), c = $('canvas'), sc = scene();
   if (sc.kind === 'custom' && state.custom.lang === 'js') { requestJs(w, h, sc); if (!custom || custom.w !== w || custom.h !== h) return; }
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -1544,7 +1670,7 @@ function slider(key, spec, get, set) {
   num.setAttribute('aria-label', name + ', any value');
   const live = el('i', { className: 'live', hidden: true }), wave = el('button', { className: 'wave', innerHTML: WAVE, title: 'Animate ' + name.toLowerCase(), onclick: () => toggleTrack(key) });
   wave.setAttribute('aria-label', 'Animate ' + name);
-  if (key === 'speed') wave.style.visibility = 'hidden';
+  if (key === 'speed' || key === 'pace') wave.style.visibility = 'hidden';
   const track = trackRow(key, spec), line = el('div', { className: 'slider' }, label, range, live, num, wave), box = el('div', {}, line, track.row);
   const base = () => FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
   const show = () => { const v = get(), at = Math.min(1, Math.max(0, (v - min) / (max - min))); range.value = v; range.style.setProperty('--at', `calc(${at * 100}% + ${7 - at * 14}px)`); if (document.activeElement !== num) num.value = tidy(v) + unit; line.classList.toggle('beyond', v < min || v > max); line.classList.toggle('changed', v !== base()); wave.setAttribute('aria-pressed', !!state.anim.tracks[key]); track.show(); };
@@ -1622,7 +1748,7 @@ async function exportVideo() {
   for (const id of ['styles', 'panel', 'transport', 'editor']) $(id).inert = true; for (const b of document.querySelectorAll('header button, #exporter .chips button')) b.disabled = true;
   let ownCustom = null; const began = performance.now();
   const sceneAt = async i => {
-    const t = (i % once) / once; time = t; const sc = scene(t); if (mp4 && was.alpha) { sc.alpha = false; sc.fx.back = 0; }
+    const t = (i % once) / once; time = t; if (filming()) await seekMedia(media, t * state.anim.dur); const sc = scene(t); if (mp4 && was.alpha) { sc.alpha = false; sc.fx.back = 0; }
     if (sc.kind === 'custom' && state.custom.lang === 'js') { const data = await exportRunner.run(jsJob(w, h, sc)); ownCustom = { id: 'video' + data.id, w, h, data }; sc.custom = ownCustom; }
     if (i % 3 === 0) showTime(); return sc;
   };
@@ -1682,16 +1808,53 @@ function paletteLook() { document.documentElement.style.setProperty('--ramp', `l
 function setPalette(p) { state.palette = p; syncPalette(); draw(); commit(); thumbsSoon(); }
 function randomColors(n) { const b = core.randomPalette(randomInt(), n); return Array.from({ length: n }, (_, i) => '#' + [0, 1, 2].map(k => b[i * 3 + k].toString(16).padStart(2, '0')).join('')); }
 
+/* ---- the visitor's own photo or video ---- */
+const filming = () => !!media && state.style === 'camcorder' && state.tape.footage === 'media';
+let seeking = false;
+/* Keeps an imported video in step with the loop: it plays along, or shows the exact moment when paused. */
+function followMedia() {
+  const v = media?.video; if (!v) return; if (!filming()) { v.pause(); return; }
+  const at = media.length ? (time * state.anim.dur) % media.length : 0;
+  if (playing) {
+    if (v.paused && !seeking) v.play().catch(() => {});
+    const off = Math.abs(v.currentTime - at); if (Math.min(off, media.length - off) > 0.3 && !v.seeking) v.currentTime = at;
+    if (v.readyState > 1 && !v.seeking) media.frame = v.currentTime;
+  } else if (!seeking && Math.abs(media.frame - at - 0.001) > 0.004) { seeking = true; const m = media; seekMedia(m, at).catch(() => { m.frame = at + 0.001; }).finally(() => { seeking = false; draw(); }); }
+}
+async function importMedia(file) {
+  if (!file || exporting) return; $('mPick').disabled = true; $('mPick').textContent = 'Opening…';
+  try {
+    const next = await openMedia(file, renderer.maxSize), length = next.length; if (media?.length && !length) { state.anim.dur = 8; $('dur').value = '8'; } closeMedia(media); media = next; if (media.video) await seekMedia(media, 0);
+    state.tape.footage = 'media'; state.style = 'camcorder'; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
+    time = 0; syncStyle(); syncExport(); draw(); commit(); thumbsSoon(); notice(media.note || (length > 60 ? 'Video ready. The loop uses its first 60 seconds; change Loop to use more.' : `${media.video ? 'Video' : 'Photo'} ready. It stays on your device.`));
+  } catch (e) { notice(e.message); }
+  $('mPick').disabled = false; $('mPick').textContent = 'Import photo or video'; $('mFile').value = '';
+}
+function syncMedia() {
+  const on = state.tape.footage === 'media'; $('mBox').hidden = !on; press($('mFit'), b => b.dataset.v === state.tape.fit); $('mTools').hidden = !media; $('mLength').hidden = !media?.length; $('mFit').parentElement.hidden = !media;
+  $('mName').textContent = media ? `${media.name}, ${media.w} × ${media.h}${media.length ? `, ${media.length.toFixed(1)} s, without sound` : ''}` : 'No file open. Files are not kept when the page reloads: import it again.';
+}
+function setupMedia() {
+  $('mPick').onclick = () => $('mFile').click(); $('mFile').onchange = () => importMedia($('mFile').files[0]);
+  for (const b of $('mFit').children) b.onclick = () => { state.tape.fit = b.dataset.v; syncMedia(); draw(); commit(); };
+  $('mSize').onclick = () => { const k = Math.min(1, Math.sqrt(8.3e6 / (media.w * media.h))); Object.assign(state.size, { ratio: -1, w: Math.round(media.w * k / 2) * 2, h: Math.round(media.h * k / 2) * 2 }); clampSize(); sizeChanged(); };
+  $('mLength').onclick = () => { state.anim.dur = +Math.min(600, Math.max(0.2, media.length)).toFixed(2); $('dur').value = tidy(state.anim.dur); showTime(); syncExport(); draw(); commit(); };
+  const files = e => [...(e.dataTransfer?.types || [])].includes('Files'); let depth = 0;
+  addEventListener('dragenter', e => { if (files(e)) { depth++; $('drop').hidden = false; } }); addEventListener('dragleave', e => { if (files(e) && --depth <= 0) { depth = 0; $('drop').hidden = true; } });
+  addEventListener('dragover', e => { if (files(e)) e.preventDefault(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); depth = 0; $('drop').hidden = true; importMedia(e.dataTransfer.files[0]); });
+  addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])][0]; if (f && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); importMedia(f); } });
+}
+
 /* ---- viewfinder ---- */
 const TAPE_SHOW = { showDate: 'Date', showTime: 'Time', runs: 'Clock runs', h12: 'AM / PM', counter: 'Counter', battery: 'Battery', frame: 'Frame' };
 const TAPE_FIELDS = { tFootage: 'footage', tStatus: 'status', tCaption: 'caption', tDate: 'date', tTime: 'time', tDateStyle: 'dateStyle', tColor: 'color' };
 const TITLE_FIELDS = { oText: 'text', oSub: 'sub', oMotion: 'motion' };
-function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); }
+function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); }
 function setupTape() {
-  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }));
+  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'media', textContent: 'My photo or video' }));
   $('tDateStyle').replaceChildren(...Object.entries(DATE_STYLES).map(([v, t]) => el('option', { value: v, textContent: t })));
   $('tShow').replaceChildren(...Object.entries(TAPE_SHOW).map(([k, t]) => { const b = el('button', { textContent: t, onclick: () => { state.tape[k] = !state.tape[k]; syncTape(); draw(); commit(); } }); b.dataset.k = k; return b; }));
-  for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; if (k === 'footage') syncStyle(); draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
+  for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; if (k === 'footage') { syncStyle(); if (state.tape.footage === 'media' && !media) $('mFile').click(); } draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
   $('oMotion').replaceChildren(...Object.entries(TITLE_MOTIONS).map(([v, t]) => el('option', { value: v, textContent: t })));
   for (const [id, k] of Object.entries(TITLE_FIELDS)) { $(id).addEventListener('input', () => { state.title[k] = $(id).value; draw(); }); $(id).addEventListener('change', () => { commit(); thumbsSoon(); }); }
   $('tNow').onclick = () => { const d = new Date(), z = v => String(v).padStart(2, '0'); state.tape.date = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; state.tape.time = [d.getHours(), d.getMinutes(), d.getSeconds()].map(z).join(':'); syncTape(); draw(); commit(); };
@@ -1732,6 +1895,7 @@ async function download() {
   const b = $('download'); b.disabled = true; b.textContent = 'Preparing…';
   await new Promise(r => setTimeout(r, 30));
   try {
+    if (filming()) await seekMedia(media, time * state.anim.dur);
     const { w, h } = state.size, sc = scene(); let name = 'page'; const cv = $('canvas');
     if (sc.kind === 'custom' && state.custom.lang === 'js' && !(custom && custom.w === w && custom.h === h && jsKey === jobKey(jsJob(w, h, sc)))) { const data = await exportRunner.run(jsJob(w, h, sc)); sc.custom = { id: 'export' + data.id, w, h, data }; name = 'export'; }
     if (cv.width !== w || cv.height !== h) name = 'export';
@@ -1833,7 +1997,7 @@ async function start() {
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); reseed(); }
     if (e.key === 'k') $('play').click(); if (e.key === 'r') surprise(); if (e.key === 'p') recolor(); if (e.key === 'd' && !$('download').disabled) download();
   });
-  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTape(); syncAll(); historyButtons(); refreshCustomShader(); draw();
+  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTape(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
   requestAnimationFrame(() => setTimeout(thumbs, 60));
 }
 start().catch(e => { $('info').textContent = 'Lumen could not start: ' + e.message; });
