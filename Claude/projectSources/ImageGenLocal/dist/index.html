@@ -29,7 +29,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="description" content="Make abstract wallpapers, transparent overlays and seamless video loops in your browser. Nothing is uploaded.">
 <meta name="theme-color" content="#1c1c1a">
 <meta property="og:type" content="website">
@@ -100,6 +100,16 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minma
 #aim { position: fixed; z-index: 3; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / .5), inset 0 0 0 1px rgb(0 0 0 / .4); pointer-events: none; transition: opacity .5s; }
 #sNote { margin-top: 6px; color: var(--dim); font-size: 12px; } #sNote:empty { display: none; }
 #mName { margin-top: 8px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+:is(#faceGroup, #castGroup, #wearGroup) select { flex: 1; width: 0; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--well); color: inherit; font: inherit; } #wearGroup input[type=color] { width: 40px; padding: 3px; flex: none; }
+.note { margin-top: 8px; color: var(--dim); font-size: 12px; } .note:empty { display: none; } #fOptions:not(:has(button:not([hidden]))) { display: none; } #fOptions { margin-top: 8px; }
+#fName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
+#fCast { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } #fCast:empty { display: none; } #fCast button { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 8px; overflow: hidden; font-size: 12px; } #fCast canvas { width: 100%; height: 100%; display: block; } #fCast button.off canvas { opacity: .28; filter: grayscale(1); } #fCast button.off::after { content: 'Off'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-weight: 600; }
+#fCast button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+#fPlace { margin-top: 6px; } #fPose button { padding: 0 7px; } #fLooks { margin-bottom: 0; } .textlink { height: auto; margin-top: 12px; padding: 0; background: none; color: var(--dim); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; } .textlink:hover:not(:disabled) { background: none; color: var(--text); }
+#canvas.moving { cursor: grab; touch-action: none; } #canvas.moving.held { cursor: grabbing; }
+#empty, #missing { position: absolute; z-index: 2; left: 50%; top: 42%; translate: -50% -50%; width: 330px; max-width: calc(100% - 40px); padding: 20px; border-radius: 12px; background: rgb(28 28 26 / .94); text-align: center; } :is(#empty, #missing) strong { font-size: 15px; } :is(#empty, #missing) p { margin: 8px 0 14px; color: var(--dim); }
+#busy { position: absolute; z-index: 3; left: 50%; top: 42%; translate: -50% -50%; display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 12px; background: rgb(28 28 26 / .94); font-variant-numeric: tabular-nums; } #busy i { width: 22px; height: 22px; border: 3px solid #55534c; border-top-color: var(--text); border-radius: 50%; animation: turn .9s linear infinite; will-change: transform; } @keyframes turn { to { transform: rotate(1turn); } }
+#about { position: absolute; z-index: 4; right: 14px; top: 14px; width: 390px; max-width: calc(100% - 28px); max-height: calc(100% - 28px); overflow: auto; padding: 16px; background: var(--panel); border: 1px solid #45443f; border-radius: 10px; box-shadow: 0 18px 50px rgb(0 0 0 / .55); } #about p, #about ul { margin-top: 8px; } #about ul { padding-left: 18px; } #about li { margin-top: 4px; } #about h3 { padding: 12px 0 0; } #about a { color: #9cc3ff; } #about .small, #about details { color: var(--dim); font-size: 12px; } #about details { margin-top: 8px; } #about pre { max-height: 220px; overflow: auto; margin-top: 6px; padding: 8px; border-radius: 6px; background: var(--well); font: 10px/1.4 var(--mono); white-space: pre-wrap; }
 #drop { position: absolute; inset: 12px; z-index: 4; display: grid; place-items: center; border: 2px dashed var(--text); border-radius: 12px; background: rgb(18 18 17 / .85); font-size: 18px; pointer-events: none; }
 #myGroup input[type=color] { width: 56px; padding: 3px; } #myGroup .row .label { flex: 1; } #myGroup .row:has(input[type=text]) .label { flex: 0 0 82px; } #myGroup input[type=text] { flex: 1; width: 0; min-width: 0; }
 #glyphRow input { flex: 1; width: 0; }
@@ -192,7 +202,231 @@ a.button { display: inline-flex; align-items: center; height: 28px; padding: 0 1
   <nav id="styles" aria-label="Style"></nav>
   <section id="stage" aria-label="Preview">
     <div id="view"><canvas id="canvas"></canvas><i id="aim" hidden></i></div>
-    <div id="drop" hidden>Drop a photo or a video to film it</div>
+    <div id="drop" hidden>Drop a photo or a video</div>
+    <div id="empty" hidden><strong>Turn a photo into characters</strong><p>Everybody in the picture becomes a character you can dress, move and animate. The photo stays on your device.</p><button id="fFirst" class="primary">Import a photo</button></div>
+    <div id="busy" role="status" hidden><i></i><span></span></div>
+    <div id="missing" role="alert" hidden><strong>Faces could not be loaded</strong><p>This style lives in its own file, <code>lumen-faces.js</code>. It must be in the same folder as this page.</p><button id="fRetry" class="primary">Try again</button></div>
+    <section id="about" role="dialog" aria-label="How faces are read" hidden>
+      <h2>How faces are read</h2>
+      <p>Lumen finds faces and hair with three trained models published by Google in MediaPipe. They come with Lumen and run on your device: your photo is never sent anywhere, not to Google either.</p>
+      <ul>
+        <li><strong>Face detector</strong> finds every face in the photo.</li>
+        <li><strong>Face landmarks</strong> places 478 points on each face: eyes, brows, nose, lips, outline.</li>
+        <li><strong>Hair segmenter</strong> tells which parts of the picture are hair.</li>
+      </ul>
+      <p>Everything else is Lumen's own work: hair cuts, hats, clothes, colors, drawing styles and movements. The models were converted to another file format and run on Lumen's own engine.</p>
+      <h3>Google's pages</h3>
+      <ul class="links">
+        <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener noreferrer">Face Landmarker</a></li>
+        <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter" target="_blank" rel="noopener noreferrer">Image Segmenter</a>, with the hair model</li>
+        <li><a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener noreferrer">MediaPipe source code</a></li>
+      </ul>
+      <p class="small">MediaPipe is made by Google and shared under the Apache License 2.0. Lumen is not affiliated with Google.</p>
+      <details><summary>License text</summary><pre>
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+</pre></details>
+      <div class="row end"><button id="aboutClose">Close</button></div>
+    </section>
     <div id="transport">
       <button id="play" title="Play or pause (K)">Play</button>
       <input type="range" id="scrub" min="0" max="1" step="0.0001" value="0" aria-label="Position in the loop">
@@ -219,6 +453,33 @@ a.button { display: inline-flex; align-items: center; height: 28px; padding: 0 1
     <div id="notice" role="status" aria-live="polite"></div>
   </section>
   <aside id="panel" aria-label="Settings">
+    <section id="faceGroup" hidden>
+      <h2>Drawing style</h2>
+      <div class="chips" id="fLooks" role="group" aria-label="Drawing style"></div>
+      <div class="row"><label class="label" for="fBack">Background</label><select id="fBack"></select></div>
+      <div class="row"><span class="label">Framing</span><div class="chips tight" id="fFrame" role="group" aria-label="Framing"><button data-v="portrait">Portrait</button><button data-v="photo">Whole photo</button></div></div>
+      <div class="chips" id="fOptions" role="group" aria-label="Options"><button data-k="only" title="Only the yellow ball, without hair or body">Face only</button><button data-k="four">Four panels</button><button data-k="dots" title="Show the points read on each face">Show points</button></div>
+      <p class="note" id="fPaletteNote"></p>
+    </section>
+    <section id="castGroup" hidden>
+      <h2>Characters</h2>
+      <div class="row"><button id="fPick">Import photo</button><span id="fName"></span></div>
+      <div id="fCast" role="group" aria-label="Choose a character"></div>
+      <div id="fPerson" hidden>
+        <div class="row"><span class="label">In the picture</span><button id="fOn"></button></div>
+        <div class="row"><label class="label" for="fAct">Movement</label><select id="fAct"></select></div>
+        <div class="row"><span class="label">Pose</span><div class="chips tight" id="fPose" role="group" aria-label="Pose"><button data-v="photo" title="Turned as in the photo">Photo</button><button data-v="front">Facing front</button></div></div>
+        <div id="fPlace"></div>
+        <div class="row"><button id="fHome">Put back in place</button></div>
+        <p class="note">Drag a character on the picture to move it.</p>
+      </div>
+      <button id="aboutOpen" class="textlink">Faces are read with Google MediaPipe</button>
+    </section>
+    <section id="wearGroup" hidden>
+      <h2 id="fWearTitle">Appearance</h2>
+      <div id="fWear"></div>
+      <div class="row"><button id="fNatural">Back to the photo</button></div>
+    </section>
     <section>
       <h2>Size</h2>
       <div id="ratios" class="chips" role="group" aria-label="Aspect ratio"></div>
@@ -1467,46 +1728,12 @@ class Renderer {
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit, scene.media.view] : 0, scene.trace === 5 ? this.glyphText : 0, !!worn]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit, scene.media.view] : 0, scene.trace === 5 || scene.under?.trace === 5 ? this.glyphText : 0, !!worn, ...(scene.kind === 'faces' ? [scene.under || 0, scene.cast?.key || 0] : [])]);
     if (keys.ink !== inkKey) {
-      if (scene.kind === 'media') {
-        const m = scene.media.item, key = m.stamp + ':' + m.frame;
-        if (this.mediaKey !== key) {
-          if (!this.media || this.mediaSize !== m.w + 'x' + m.h) {
-            if (this.media) gl.deleteTexture(this.media); this.media = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.media); this.mediaSize = m.w + 'x' + m.h;
-            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-          }
-          gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
-        }
-        this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit', uView: scene.media.view || [0, 0, 0, 0] }, dst);
-      } else if (scene.kind === 'trace' || js) {
-        const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
-        if (this.traceKey !== traceKey) {
-          let g;
-          if (js) g = scene.custom.data;
-          else g = this.core.trace(scene.trace, scene.seed, [w / scale, h / scale, f.flows, f.freq, f.length, f.width, f.warp / 100, f.spread / 100, f.evolve, drift, loop, f.pulse / 100, f.bursts]);
-          this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
-        }
-        if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); this.picture(set, 'wordTex', js.words, js.wordsAt); set.jsId = scene.custom.id; }
-        if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
-        else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-        this.drawStrokes(set, dst, scale, scene);
-        if (js && set.wordTex) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.wordTex }, dst); gl.disable(gl.BLEND); }
-      } else {
-        const user = scene.kind === 'custom' && this.programs.user;
-        const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
-        if (scene.road) {
-          const key = JSON.stringify([scene.road.title, scene.road.colors]);
-          if (this.titleKey !== key) {
-            const px = drawTitle(this.titleCanvas ||= document.createElement('canvas'), scene.road.title, scene.road.colors); if (this.title) gl.deleteTexture(this.title); this.titleKey = key; this.titleRatio = px ? px.width / px.height : 0;
-            this.title = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.title); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, px || new ImageData(1, 1)); gl.generateMipmap(gl.TEXTURE_2D);
-            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-          }
-        }
-        const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
-        const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = this.userTypes[k] === 'text' ? this.wordTexture(k, v) : typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
-        this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
-      }
+      if (scene.kind === 'faces') {
+        if (scene.under) this.footage(set, { ...scene, ...scene.under }, dst, scale, seed4, null); else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        if (scene.cast) this.people(scene.cast, dst, w, h);
+      } else this.footage(set, scene, dst, scale, seed4, js);
       keys.ink = inkKey; keys.blur = null; keys.tape = null;
     }
     if (lens) {
@@ -1535,6 +1762,55 @@ class Renderer {
       uChroma: fx.chroma, uVignette: fx.vignette / 100, uCurve: fx.curve / 100, uGrain: fx.grain / 100, uGrainSize: Math.max(fx.grainSize, 0.1), uGrainColor: fx.grainColor / 100,
       uScan: fx.scan / 100, uScanGap: fx.scanGap, uPhosphor: fx.phosphor / 100, uBack: fx.back / 100, uBackAngle: fx.backAngle
     }, out, w, h);
+  }
+  /* Draws one style, or the visitor's photo or video, before any effect. */
+  footage(set, scene, dst, scale, seed4, js) {
+    const gl = this.gl, { w, h } = set, short = Math.min(w, h), f = scene.form, { drift = 0, loop = 0, time = 0 } = scene;
+    if (scene.kind === 'media') {
+      const m = scene.media.item, key = m.stamp + ':' + m.frame;
+      if (this.mediaKey !== key) {
+        if (!this.media || this.mediaSize !== m.w + 'x' + m.h) {
+          if (this.media) gl.deleteTexture(this.media); this.media = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.media); this.mediaSize = m.w + 'x' + m.h;
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
+      }
+      this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit', uView: scene.media.view || [0, 0, 0, 0] }, dst);
+    } else if (scene.kind === 'trace' || js) {
+      const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
+      if (this.traceKey !== traceKey) {
+        let g;
+        if (js) g = scene.custom.data;
+        else g = this.core.trace(scene.trace, scene.seed, [w / scale, h / scale, f.flows, f.freq, f.length, f.width, f.warp / 100, f.spread / 100, f.evolve, drift, loop, f.pulse / 100, f.bursts]);
+        this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
+      }
+      if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); this.picture(set, 'wordTex', js.words, js.wordsAt); set.jsId = scene.custom.id; }
+      if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
+      else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      this.drawStrokes(set, dst, scale, scene);
+      if (js && set.wordTex) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.wordTex }, dst); gl.disable(gl.BLEND); }
+    } else {
+      const user = scene.kind === 'custom' && this.programs.user;
+      const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
+      if (scene.road) {
+        const key = JSON.stringify([scene.road.title, scene.road.colors]);
+        if (this.titleKey !== key) {
+          const px = drawTitle(this.titleCanvas ||= document.createElement('canvas'), scene.road.title, scene.road.colors); if (this.title) gl.deleteTexture(this.title); this.titleKey = key; this.titleRatio = px ? px.width / px.height : 0;
+          this.title = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.title); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, px || new ImageData(1, 1)); gl.generateMipmap(gl.TEXTURE_2D);
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        }
+      }
+      const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
+      const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = this.userTypes[k] === 'text' ? this.wordTexture(k, v) : typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
+      this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
+    }
+  }
+  /* Lays the characters of the Faces style, drawn on a canvas, over what is already there. */
+  people(cast, dst, w, h) {
+    const gl = this.gl, c = cast.draw(this.castCanvas ||= document.createElement('canvas'), w, h);
+    if (this.castSize !== w + 'x' + h) { if (this.castTex) gl.deleteTexture(this.castTex); this.castTex = this.texture(w, h, gl.SRGB8_ALPHA8); this.castSize = w + 'x' + h; }
+    gl.bindTexture(gl.TEXTURE_2D, this.castTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: this.castTex }, dst); gl.disable(gl.BLEND);
   }
   blur(set, sigma) {
     const down = this.program('down', () => GLSL.quad, () => GLSL.down), gauss = this.program('gauss', () => GLSL.quad, () => GLSL.gauss);
@@ -2366,6 +2642,7 @@ const STYLES = [
   { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'car', 'palms', 'city', 'bends', 'mirror', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
   { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'pace', 'sfx', 'crackle', 'hiss', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
   { id: 'lens', name: 'Lens', kind: 'lens', use: [...Object.keys(LENS_FORM), 'evolve'], form: lensLook('Anamorphic').values },
+  { id: 'faces', name: 'Faces', kind: 'faces', use: ['evolve'], form: {} },
   { id: 'blank', name: 'Effects only', kind: 'field', use: [], form: {} },
   { id: 'custom', name: 'Custom', kind: 'custom', use: S, form: {} }
 ];
@@ -2384,9 +2661,11 @@ const RATIOS = [[16, 9], [9, 16], [4, 3], [3, 4], [3, 2], [2, 3], [1, 1], [21, 9
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lumen2.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lumen2.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 /* A style's first slider positions; custom code can choose its own with @start. */
 const formOf = s => ({ ...defaults(FORM), ...s.form, ...(s.kind === 'custom' ? declared().start : {}) });
-const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, lens: { ...LENS }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
+/* The Faces style. `back`: own, shapes, none, or another style. `cast`: the choices made for each person, in the order of the album. */
+const FACES = { look: 'flat', back: 'own', frame: 'portrait', only: false, four: false, dots: false, who: -1, cast: [], file: '' };
+const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, lens: { ...LENS }, title: { ...TITLE }, faces: { ...FACES }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
 let state = { ...fresh(), ...store.get('state', {}) };
-state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.lens = { ...LENS, ...state.lens }; state.title = { ...TITLE, ...state.title };
+state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.lens = { ...LENS, ...state.lens }; state.title = { ...TITLE, ...state.title }; state.faces = { ...FACES, ...state.faces };
 let media = null;
 let core, renderer, runner, exportRunner, custom = null;
 
@@ -2395,7 +2674,7 @@ let codeInfo = { code: null, list: [], controls: null, start: {} };
 function declared() { const c = state.custom.code; if (codeInfo.code !== c) { try { codeInfo = { code: c, ...codeSettings(c, state.custom.lang) }; } catch { codeInfo = { code: c, list: [], controls: null, start: {} }; } } return codeInfo; }
 const myValues = () => Object.fromEntries(declared().list.map(s => [s.key, state.custom.values?.[s.key] ?? s.def]));
 const mySpec = k => state.style === 'custom' && k.startsWith('my:') ? declared().list.find(s => 'my:' + s.key === k)?.spec : undefined, specOf = k => FORM[k] || FX_FLAT[k] || mySpec(k);
-const useOf = s => s.kind === 'lens' && state.lens.footage === 'media' ? s.use.filter(k => k !== 'evolve') : s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
+const useOf = s => s.kind === 'faces' ? (backStyle() ? s.use : []) : s.kind === 'lens' && state.lens.footage === 'media' ? s.use.filter(k => k !== 'evolve') : s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
 const formFor = id => ({ ...formOf(styleOf(id)), ...state.forms[id] }), form = () => formFor(state.style);
 const rgbOf = list => Uint8Array.from(list.flatMap(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))));
 const rgbList = () => rgbOf(state.palette);
@@ -2435,18 +2714,27 @@ function valuesAt(t, moving = loops()) {
 const roadParts = (f, t, colors = state.palette) => ({ road: { title: state.title, colors, motion: outrunMotion(t, state.anim.dur, f, formFor('outrun').speed, state.title.motion) } });
 /* What the Camcorder adds to a scene: the style it films, and the tape at moment t. */
 function tapeParts(f, t, seed) {
+  if (state.tape.footage === 'faces') return { foot: { style: 'faces', kind: 'faces', form: defaults(FORM), ...faceParts(f, t) }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * state.anim.dur), motion: tapeMotion(t, state.anim.dur, f, seed) } };
   if (state.tape.footage === 'media' && media) return { foot: { style: 'media', kind: 'media', form: defaults(FORM), media: { item: media, fit: state.tape.fit } }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * state.anim.dur), motion: tapeMotion(t, state.anim.dur, f, seed) } };
   const id = state.tape.footage, blue = id === 'blue' || id === 'media', s = blue ? { id: 'blue', kind: 'field' } : styleOf(id), g = blue ? defaults(FORM) : formFor(id), dur = state.anim.dur;
   return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + f.evolve }, ...(id === 'outrun' ? roadParts(g, t) : {}) }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * dur), motion: tapeMotion(t, dur, f, seed) } };
 }
+/* The style behind the characters, if it is one of Lumen's. */
+const backStyle = () => state.faces.back === 'lights' ? { id: 'lights', kind: 'field' } : STYLES.find(s => s.id === state.faces.back && (s.kind === 'field' || s.kind === 'trace'));
+/* What Faces adds: the style behind, with its own sliders, and the people over it. */
+function faceParts(f, t) {
+  const s = backStyle(), g = s && (s.id === 'lights' ? defaults(FORM) : formFor(s.id)), dur = state.anim.dur, set = state.faces, now = album, palette = state.palette.map(p => [1, 3, 5].map(i => parseInt(p.slice(i, i + 2), 16)));
+  return { under: s ? { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + f.evolve }, ...(s.id === 'outrun' ? roadParts(g, t) : {}) } : null, cast: now && now.stamp === media?.stamp ? { key: [now.stamp, set.look, s ? 0 : set.back, set.frame, set.only, set.four, set.dots, set.cast, t, dur], draw: (c, w, h) => Faces.draw(c, w, h, now, set, palette, t, dur) } : null };
+}
 /* What the Lens looks at, and its optics. With Stop motion the footage advances in jumps while the lens moves smoothly. */
 function lensParts(f, t, seed) {
   const dur = state.anim.dur, at = lensTime(t, dur, f), id = state.lens.footage, { w, h } = state.size, optics = lensOptics(f, state.lens, w, h, t, dur, f.lNoise > 0 ? Math.floor(t * dur * 24 + 1e-6) : 0);
+  if (id === 'faces') return { foot: { style: 'faces', kind: 'faces', form: defaults(FORM), ...faceParts(f, at) }, lens: optics };
   if (id === 'media' && media) return { foot: { style: 'media', kind: 'media', form: defaults(FORM), media: { item: media, fit: state.lens.fit, view: optics.lView } }, lens: optics };
   const own = id === 'media' || id === 'lights', s = own ? { id: 'lights', kind: 'field' } : styleOf(id), g = own ? defaults(FORM) : formFor(id), held = at === t ? null : valuesAt(at);
   return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + (held ? held.form : f).evolve }, ...(held ? { drift: held.drift, loop: held.loop } : {}), ...(id === 'outrun' ? roadParts(g, at) : {}) }, lens: optics };
 }
-function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.kind === 'lens' ? lensParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
+function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.kind === 'lens' ? lensParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), ...(s.kind === 'faces' ? faceParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
 function previewSize() { const { w, h } = state.size, k = Math.min(1, Math.sqrt(PREVIEW_MAX / (w * h))) * (dragging || playing ? slow : 1); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }
 function fit() {
   const c = $('canvas'), v = $('view'), { w, h } = state.size;
@@ -2457,7 +2745,7 @@ function fit() {
 function paint(now) {
   queued = false; if (exporting) return;
   if (playing) { time = player.time ?? (time + Math.min(now - lastTick, 250) / 1000 / state.anim.dur) % 1; lastTick = now; showTime(); draw(); }
-  followMedia();
+  followMedia(); readFaces();
   const [w, h] = previewSize(), c = $('canvas'), sc = scene();
   if (sc.kind === 'custom' && state.custom.lang === 'js') { requestJs(w, h, sc); if (!custom || custom.w !== w || custom.h !== h) return; }
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -2512,9 +2800,9 @@ function slider(key, spec, get, set) {
   num.setAttribute('aria-label', name + ', any value');
   const live = el('i', { className: 'live', hidden: true }), wave = el('button', { className: 'wave', innerHTML: WAVE, title: 'Animate ' + name.toLowerCase(), onclick: () => toggleTrack(key) });
   wave.setAttribute('aria-label', 'Animate ' + name);
-  if (['speed', 'pace', 'sfx', 'crackle', 'hiss'].includes(key)) wave.style.visibility = 'hidden';
+  if (key.startsWith('cast:') || ['speed', 'pace', 'sfx', 'crackle', 'hiss'].includes(key)) wave.style.visibility = 'hidden';
   const track = trackRow(key, spec), line = el('div', { className: 'slider' }, label, range, live, num, wave), box = el('div', {}, line, track.row);
-  const base = () => key.startsWith('my:') ? spec[4] : FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
+  const base = () => /^(my|cast):/.test(key) ? spec[4] : FX_FLAT[key] ? FX_FLAT[key][4] : formOf(styleOf(state.style))[key];
   const show = () => { const v = get(), at = Math.min(1, Math.max(0, (v - min) / (max - min))); range.value = v; range.style.setProperty('--at', `calc(${at * 100}% + ${7 - at * 14}px)`); if (document.activeElement !== num) num.value = tidy(v) + unit; line.classList.toggle('beyond', v < min || v > max); line.classList.toggle('changed', v !== base()); wave.setAttribute('aria-pressed', !!state.anim.tracks[key]); track.show(); };
   const tick = v => { live.hidden = v === null; if (v !== null) { const at = Math.min(1, Math.max(0, (v - min) / (max - min))); live.style.left = `calc(${at * 100}% + ${7 - at * 14}px)`; } };
   range.addEventListener('input', () => { set(+range.value); drag(true); show(); draw(); });
@@ -2554,7 +2842,7 @@ function toggleTrack(key) {
 }
 
 /* ---- motion ---- */
-const ownClock = () => state.style === 'custom' && (/\bctx\.(time|loopNoise)\b|\buTime\b/.test(state.custom.code) || !!codeSound()), lensMoves = () => state.style === 'lens' && ((filming() && !!media.video) || ['outrun'].includes(state.lens.footage) || form().lNoise > 0 || form().lLeak > 0), selfMoving = () => state.style === 'camcorder' || lensMoves() || state.style === 'outrun' || ownClock();
+const ownClock = () => state.style === 'custom' && (/\bctx\.(time|loopNoise)\b|\buTime\b/.test(state.custom.code) || !!codeSound()), lensMoves = () => state.style === 'lens' && ((filming() && !!media.video) || ['outrun'].includes(state.lens.footage) || form().lNoise > 0 || form().lLeak > 0), selfMoving = () => state.style === 'camcorder' || lensMoves() || state.style === 'outrun' || ownClock() || (wantsFaces() && !!album?.people.length) || (state.style === 'faces' && state.faces.back === 'outrun');
 const MOTION_SETS = {
   Calm: { evolve: ['flow', 2, 1] },
   Fast: { evolve: ['flow', 6, 1] },
@@ -2567,7 +2855,7 @@ function setMotion(name) { state.anim.tracks = Object.fromEntries(Object.entries
 function motionNote() {
   const use = useOf(styleOf(state.style)), list = Object.entries(state.anim.tracks).filter(([k]) => sliders[k] && (FX_FLAT[k] || use.includes(k) || mySpec(k)));
   const jumps = list.filter(([k, t]) => t.m === 'travel' ? t.from !== t.to : t.m === 'sweep' && !(specOf(k)[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
-  if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : state.style === 'lens' ? 'The footage, light leaks and noise move by themselves while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
+  if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : state.style === 'faces' ? 'The characters move while playing. Choose how in Characters, and how long with Loop.' : state.style === 'lens' ? 'The footage, light leaks and noise move by themselves while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
   $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
 }
 function showTime() {
@@ -2594,7 +2882,7 @@ async function exportVideo() {
   const v = state.video, [w, h] = videoSize(), once = frameCount(), frames = once * (v.format === 'mp4' ? v.repeat : 1), canvas = $('canvas'), was = { time, playing, alpha: state.alpha }, mp4 = v.format === 'mp4';
   player.stop(); playing = false; exporting = true; abort = new AbortController(); $('xGo').disabled = true; $('xCancel').textContent = 'Cancel'; $('xBar').hidden = false; $('xBar').value = 0; $('stage').inert = false; document.body.classList.add('busy');
   for (const id of ['styles', 'panel', 'transport', 'editor']) $(id).inert = true; for (const b of document.querySelectorAll('header button, #exporter .chips button')) b.disabled = true;
-  let ownCustom = null; const began = performance.now();
+  await readFaces(); let ownCustom = null; const began = performance.now();
   const sceneAt = async i => {
     const t = (i % once) / once; time = t; if (filming()) await seekMedia(media, footTime(t) * state.anim.dur); const sc = scene(t); if (mp4 && was.alpha) { sc.alpha = false; sc.fx.back = 0; }
     if (sc.kind === 'custom' && state.custom.lang === 'js') { const data = await exportRunner.run(jsJob(w, h, sc)); ownCustom = { id: 'video' + data.id, w, h, data }; sc.custom = ownCustom; }
@@ -2719,7 +3007,8 @@ function followMedia() {
 async function importMedia(file) {
   if (!file || exporting) return; $('mPick').disabled = true; $('mPick').textContent = 'Opening…';
   try {
-    const next = await openMedia(file, renderer.maxSize), length = next.length; if (media?.length && !length) { state.anim.dur = 8; $('dur').value = '8'; } closeMedia(media); media = next; if (media.video) await seekMedia(media, 0);
+    await reading; const next = await openMedia(file, renderer.maxSize), faces = wantsFaces(), length = faces ? 0 : next.length; if (!faces && media?.length && !length) { state.anim.dur = 8; $('dur').value = '8'; } closeMedia(media); media = next; if (media.video) await seekMedia(media, 0);
+    if (faces) { const id = `${file.name} ${next.w} ${next.h}`; if (state.faces.file !== id) Object.assign(state.faces, { file: id, cast: [], who: -1 }); syncStyle(); draw(); commit(); $('mPick').disabled = false; $('mPick').textContent = 'Import photo or video'; $('mFile').value = ''; return; }
     if (!rigged()) state.style = 'camcorder'; rig().footage = 'media'; if (media.sound && state.style === 'camcorder') state.tape.tapeSound = true; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
     const plain = state.style === 'lens' && state.fx.glow === FX_FLAT.glow[4]; if (plain) state.fx.glow = 0;   // Lumen's usual glow veils a real photo
     time = 0; syncStyle(); syncExport(); draw(); commit(); thumbsSoon(); notice(media.note || (plain && !(length > 60) ? `${media.video ? 'Video' : 'Photo'} ready. It stays on your device. Glow was set to 0 to keep it clear.` : '') || (length > 60 ? 'Video ready. The loop uses its first 60 seconds; change Loop to use more.' : `${media.video ? 'Video' : 'Photo'} ready. It stays on your device.`));
@@ -2752,9 +3041,9 @@ function syncTape() {
   $('tFootage').value = rig().footage; $('sChips').children[1].hidden = kind === 'lens'; syncLens();
   for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); syncSound(); }
 function setupTape() {
-  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'lights', textContent: 'Night lights' }), el('option', { value: 'media', textContent: 'My photo or video' }));
+  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'lights', textContent: 'Night lights' }), el('option', { value: 'faces', textContent: 'Faces' }), el('option', { value: 'media', textContent: 'My photo or video' }));
   for (const o of $('tFootage').children) { if (o.value === 'blue' || o.value === 'blank') o.dataset.only = 'tape'; if (o.value === 'lights') o.dataset.only = 'lens'; }
-  $('tFootage').addEventListener('input', () => { rig().footage = $('tFootage').value; syncStyle(); if (rig().footage === 'media' && !media) $('mFile').click(); draw(); }); $('tFootage').addEventListener('change', () => { syncTape(); soundChanged(); commit(); thumbsSoon(); });
+  $('tFootage').addEventListener('input', () => { rig().footage = $('tFootage').value; syncStyle(); if (['media', 'faces'].includes(rig().footage) && !media) $('mFile').click(); draw(); }); $('tFootage').addEventListener('change', () => { syncTape(); soundChanged(); commit(); thumbsSoon(); });
   $('tDateStyle').replaceChildren(...Object.entries(DATE_STYLES).map(([v, t]) => el('option', { value: v, textContent: t })));
   $('tShow').replaceChildren(...Object.entries(TAPE_SHOW).map(([k, t]) => { const b = el('button', { textContent: t, onclick: () => { state.tape[k] = !state.tape[k]; syncTape(); draw(); commit(); } }); b.dataset.k = k; return b; }));
   for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
@@ -2786,14 +3075,83 @@ function setupLens() {
   c.addEventListener('pointermove', e => { if (held) aim(e); }); for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => { if (held) { held = false; drag(false); commit(); } });
 }
 
+/* ---- faces ---- */
+/* The style, its WebAssembly and its models are in lumen-faces.js, loaded the first time they are needed. A script, not a
+   download: that also works when the page is opened from a folder, and the page still may not connect to anything. */
+let Faces = null, loading = null, missing = false, album = null, reading = null, unreadable = null;
+const busy = text => { $('busy').hidden = !text; if (text) $('busy').lastChild.textContent = text; };
+function loadFaces() {
+  return loading ||= (async () => {
+    missing = false; busy('Loading Faces…'); syncFaces(); const began = performance.now();
+    try {
+      await new Promise((ok, no) => { const s = el('script', { src: 'lumen-faces.js?v=2125309869', onload: ok, onerror: () => no(new Error('missing')) }); document.head.append(s); s.addEventListener('error', () => s.remove()); });
+      busy('Getting the face reader ready…'); await new Promise(r => setTimeout(r, 30)); await window.LumenFaces.wake();
+      await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - began))));   // a flash would only puzzle
+      Faces = window.LumenFaces; setupFaces();
+    } catch (e) { missing = true; if (e.message !== 'missing') notice('Faces could not start: ' + e.message); }
+    loading = null; busy(''); syncStyle(); draw(); thumbsSoon();
+  })();
+}
+const wantsFaces = () => state.style === 'faces' || (rigged() && rig().footage === 'faces');
+/* Finds the people of the open photo when a style needs them. Resolves once that is done. */
+function readFaces() {
+  if (reading) return reading; if (!wantsFaces()) return null; if (!Faces) return missing ? null : loadFaces().then(readFaces); if (!media || album?.stamp === media.stamp || unreadable === media.stamp) return null; const m = media;
+  const tell = async text => { busy(text); await new Promise(r => setTimeout(r, 0)); };
+  return reading = (async () => {
+    try {
+      const next = await Faces.read(m.source, m.w, m.h, tell); next.stamp = m.stamp; if (media !== m) return; album = next;
+      if (state.faces.who >= next.people.length) state.faces.who = -1; const clear = state.style === 'faces' && state.fx.glow === FX_FLAT.glow[4]; if (clear) state.fx.glow = 0;   // Lumen's usual glow veils faces
+      notice(!next.people.length ? 'No face found in this photo. Try one where faces are larger or better lit.' : `${next.people.length === 1 ? 'One character' : next.people.length + ' characters'} ready. The photo stays on your device.${clear ? ' Glow was set to 0 to keep them clear.' : ''}`); if (clear) commit();
+    } catch (e) { unreadable = m.stamp; notice('The faces could not be read: ' + e.message); }
+    finally { reading = null; busy(''); syncStyle(); draw(); thumbsSoon(); }
+  })();
+}
+/* The picture on the button before any photo is open. */
+function faceIcon(c) { const g = c.getContext('2d'), w = c.width, h = c.height; g.fillStyle = state.palette[0]; g.fillRect(0, 0, w, h); g.fillStyle = '#ffcc30'; g.beginPath(); g.arc(w / 2, h / 2, h * 0.36, 0, 7); g.fill(); g.fillStyle = g.strokeStyle = '#5b3413'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * h * 0.13, h * 0.43, h * 0.04, h * 0.065, 0, 0, 7); g.fill(); } g.lineWidth = h * 0.035; g.lineCap = 'round'; g.beginPath(); g.arc(w / 2, h * 0.5, h * 0.18, 0.5, Math.PI - 0.5); g.stroke(); }
+const WEAR = [['Hair', 'cut', ['hair', 'tips']], ['Fringe', 'fringe', []], ['Hat', 'hat', []], ['Beard', 'beard', []], ['Clothes', 'garment', ['main', 'second']], ['Pattern', 'pattern', []], ['Neck', 'neckwear', []]], INK_NAMES = { hair: 'Hair color', tips: 'Color of the locks', main: 'Main color of the clothes', second: 'Second color of the clothes' };
+const PLACE = { strong: ['Caricature', 0, 250, 1, 130, '%'], x: ['Move across', -100, 100, 0.5, 0, '%'], y: ['Move down', -100, 100, 0.5, 0, '%'], size: ['Size', 20, 300, 1, 100, '%'] };
+const chosen = () => !album ? [] : state.faces.who < 0 ? album.people.map((_, i) => i) : [state.faces.who], castOf = i => state.faces.cast[i] || {};
+/* Changes one setting for the chosen people; nothing at all means "as in the photo". */
+function setCast(k, v, who = chosen()) { for (const i of who) { const c = { ...castOf(i) }; if (v === undefined || v === '') delete c[k]; else c[k] = v; state.faces.cast[i] = c; } }
+let castFor = null;
+function syncFaces() {
+  const on = state.style === 'faces', f = state.faces, many = album && album.stamp === media?.stamp ? album.people.length : 0, first = chosen()[0], mine = castOf(first);
+  for (const id of ['faceGroup', 'castGroup']) $(id).hidden = !on || !Faces; $('missing').hidden = !wantsFaces() || !missing || !!loading; $('wearGroup').hidden = !on || !many; $('fPerson').hidden = !many; $('empty').hidden = !on || !Faces || !!media || !!reading; $('canvas').classList.toggle('moving', on && !!many); if (!on) $('about').hidden = true; if (!on || !Faces) return;
+  press($('fLooks'), b => b.dataset.v === f.look); press($('fFrame'), b => b.dataset.v === f.frame); $('fBack').value = f.back; const extra = Faces.extras(f.look); for (const b of $('fOptions').children) { b.hidden = b.dataset.k !== 'dots' && !extra[b.dataset.k]; b.setAttribute('aria-pressed', !!f[b.dataset.k]); }
+  $('fPaletteNote').textContent = backStyle() ? `Set ${styleOf(f.back).id === f.back ? styleOf(f.back).name : 'this background'} up in its own style: its sliders are kept here.` : f.back === 'own' && ['pop', 'pixel', 'cube'].includes(f.look) ? 'This background uses the colors of the palette.' : '';
+  $('fName').textContent = media ? media.name : 'No photo open'; if (castFor !== (many ? album : null)) { castFor = many ? album : null; $('fCast').replaceChildren(...(many > 1 ? [el('button', { textContent: 'All', onclick: () => pickPerson(-1) })] : []), ...(many ? album.faces.map((c, i) => { const b = el('button', { title: 'Character ' + (i + 1), onclick: () => pickPerson(i) }, c); b.setAttribute('aria-label', 'Character ' + (i + 1)); b.dataset.i = i; return b; }) : [])); }
+  for (const b of $('fCast').children) { const i = b.dataset.i === undefined ? -1 : +b.dataset.i; b.setAttribute('aria-pressed', many === 1 || i === f.who); b.classList.toggle('off', i >= 0 && !!castOf(i).off); }
+  if (!many) return; const who = many === 1 ? '' : f.who < 0 ? ' of everybody' : ` of character ${f.who + 1}`, { found, inks } = Faces.about(album, first), all = chosen();
+  const shown1 = !all.every(i => castOf(i).off); $('fOn').textContent = shown1 ? 'On' : 'Off'; $('fOn').setAttribute('aria-pressed', shown1); $('fAct').value = mine.act || 'natural'; press($('fPose'), b => b.dataset.v === (mine.pose || 'photo')); for (const k in PLACE) sliders['cast:' + k].show(); $('fHome').disabled = !all.some(i => castOf(i).x || castOf(i).y || castOf(i).size);
+  $('fWearTitle').textContent = 'Appearance' + who; for (const [, k, colors] of WEAR) { $('w-' + k).options[0].textContent = f.who < 0 && many > 1 ? 'Auto' : `Auto (${Faces.menus[k][found[k]]})`; $('w-' + k).value = mine[k] || ''; for (const c of colors) $('w-' + c).value = mine[c] || inks[c]; }
+}
+function pickPerson(i) { state.faces.who = i; syncFaces(); commit(); }
+function setupFaces() {
+  const f = () => state.faces, done = () => { draw(); commit(); }, change = (k, v) => { f()[k] = v; syncStyle(); done(); thumbsSoon(); };
+  $('fLooks').replaceChildren(...Object.entries(Faces.looks).map(([v, n]) => { const b = el('button', { textContent: n, onclick: () => change('look', v) }); b.dataset.v = v; return b; })); for (const b of $('fFrame').children) b.onclick = () => change('frame', b.dataset.v); for (const b of $('fOptions').children) b.onclick = () => change(b.dataset.k, !f()[b.dataset.k]);
+  $('fBack').replaceChildren(...[['own', "The drawing style's own"], ['shapes', 'Shapes of the photo'], ['none', 'Nothing (backdrop only)']].map(([value, textContent]) => el('option', { value, textContent })), el('optgroup', { label: 'Another style' }, ...STYLES.filter(s => (s.kind === 'field' || s.kind === 'trace') && s.id !== 'blank').map(s => el('option', { value: s.id, textContent: s.name })), el('option', { value: 'lights', textContent: 'Night lights' }))); $('fBack').onchange = () => change('back', $('fBack').value);
+  $('fPick').onclick = $('fFirst').onclick = () => $('mFile').click(); $('fAct').replaceChildren(...Object.entries(Faces.acts).map(([value, textContent]) => el('option', { value, textContent }))); $('fAct').onchange = () => { setCast('act', $('fAct').value); if (!playing) play(); done(); };
+  $('fOn').onclick = () => { setCast('off', chosen().every(i => castOf(i).off) ? undefined : true); syncFaces(); done(); }; for (const b of $('fPose').children) b.onclick = () => { setCast('pose', b.dataset.v === 'photo' ? undefined : b.dataset.v); syncFaces(); done(); };
+  $('fPlace').replaceChildren(...Object.entries(PLACE).map(([k, spec]) => slider('cast:' + k, spec, () => castOf(chosen()[0])[k] ?? spec[4], v => { setCast(k, v === spec[4] ? undefined : v); $('fHome').disabled = false; }))); $('fHome').onclick = () => { for (const k of ['x', 'y', 'size']) setCast(k); syncFaces(); done(); };
+  $('fWear').replaceChildren(...WEAR.map(([name, k, colors]) => { const pick = el('select', { id: 'w-' + k }, el('option', { value: '' }), ...Object.entries(Faces.menus[k]).map(([value, textContent]) => el('option', { value, textContent }))); pick.onchange = () => { setCast(k, pick.value); draw(); requestAnimationFrame(() => { syncFaces(); commit(); }); };
+    return el('div', { className: 'row' }, el('label', { className: 'label', htmlFor: 'w-' + k, textContent: name }), pick, ...colors.map(c => { const i = el('input', { type: 'color', id: 'w-' + c, title: INK_NAMES[c] }); i.setAttribute('aria-label', INK_NAMES[c]); i.addEventListener('input', () => { setCast(c, i.value); drag(true); draw(); }); i.addEventListener('change', () => { drag(false); commit(); }); return i; })); }));
+  $('fNatural').onclick = () => { for (const k of [...WEAR.map(w => w[1]), ...Object.keys(INK_NAMES)]) setCast(k); draw(); requestAnimationFrame(() => { syncFaces(); commit(); }); };
+  $('aboutOpen').onclick = () => { $('about').hidden = !$('about').hidden; if (!$('about').hidden) $('aboutClose').focus(); }; $('aboutClose').onclick = () => { $('about').hidden = true; $('aboutOpen').focus(); }; $('about').addEventListener('keydown', e => { if (e.key === 'Escape') $('aboutClose').click(); });
+  /* Dragging somebody on the picture chooses and moves them. */
+  const c = $('canvas'); let held = null; const spot = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  c.addEventListener('pointerdown', e => { if (state.style !== 'faces' || !album?.people.length || exporting || e.button) return; const [x, y] = spot(e), { w, h } = state.size, who = Faces.whoIsAt(album, f(), w, h, time, state.anim.dur, x, y); if (who < 0) return; e.preventDefault(); c.setPointerCapture(e.pointerId); c.classList.add('held'); if (album.people.length > 1) f().who = who; held = { who, x, y, from: [castOf(who).x || 0, castOf(who).y || 0] }; syncFaces(); });
+  c.addEventListener('pointermove', e => { if (!held) return; const [x, y] = spot(e), { w, h } = state.size, m = Math.min(w, h) / 100 * (f().four && Faces.extras(f().look).four ? 0.5 : 1); for (const [k, d] of [['x', (x - held.x) * w / m + held.from[0]], ['y', (y - held.y) * h / m + held.from[1]]]) setCast(k, +d.toFixed(1) || undefined, [held.who]); syncFaces(); drag(true); draw(); });
+  for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => { if (held) { held = null; c.classList.remove('held'); drag(false); commit(); } });
+}
+
 /* ---- styles ---- */
 let thumbTimer;
 function thumbsSoon() { clearTimeout(thumbTimer); thumbTimer = setTimeout(thumbs, 350); }
 const lensThumb = (f, w, h, seed) => { const p = lensParts(f, 0, seed); return { ...p, lens: lensOptics(f, state.lens, w, h, 0, state.anim.dur, 0) }; };
 function thumbs() {
   const w = 168, h = 105, base = scene();
-  for (const s of STYLES) { if (s.kind === 'custom' || s.id === 'blank') continue;
-    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, foot: null, tape: null, lens: null, road: null, ...(s.id === 'outrun' ? roadParts(formOf(s), 0, presetColors(s.palette)) : {}), ...(s.kind === 'tape' ? tapeParts({ ...formOf(s), osd: 210 }, 0, base.seed) : {}), ...(s.kind === 'lens' ? lensThumb(formOf(s), w, h, base.seed) : {}), time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
+  for (const s of STYLES) { if (s.kind === 'custom' || s.id === 'blank') continue; if (s.kind === 'faces' && !album?.people.length) { faceIcon($('t-faces')); continue; }
+    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, under: null, cast: null, foot: null, tape: null, lens: null, road: null, ...(s.id === 'outrun' ? roadParts(formOf(s), 0, presetColors(s.palette)) : {}), ...(s.kind === 'tape' ? tapeParts({ ...formOf(s), osd: 210 }, 0, base.seed) : {}), ...(s.kind === 'lens' ? lensThumb(formOf(s), w, h, base.seed) : {}), ...(s.kind === 'faces' ? faceParts(formOf(s), 0) : {}), time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
     const img = new ImageData(w, h); for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     $('t-' + s.id).getContext('2d').putImageData(img, 0, 0); }
 }
@@ -2818,14 +3176,15 @@ function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (o
 function syncStyle() {
   const s = styleOf(state.style); press($('styles'), b => b.dataset.id === s.id);
   const use = useOf(s); buildMine(); for (const k in FORM) { sliders[k].box.hidden = !use.includes(k) || (['sfx', 'crackle', 'hiss'].includes(k) && !state.tape.tapeSound); sliders[k].call(s.names?.[k] || sliders[k].name); }
-  $('formGroup').hidden = !use.some(k => !LENS_FORM[k]); for (const g of document.querySelectorAll('.lensPart')) g.hidden = s.id !== 'lens'; $('footGroup').hidden = !rigged(); $('lensGroup').hidden = s.id !== 'lens'; $('canvas').classList.toggle('aiming', s.id === 'lens'); $('glyphRow').hidden = s.id !== 'matrix' && !(rigged() && rig().footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(rigged() && rig().footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
+  $('formGroup').hidden = !use.some(k => !LENS_FORM[k]); for (const g of document.querySelectorAll('.lensPart')) g.hidden = s.id !== 'lens'; $('footGroup').hidden = !rigged(); $('lensGroup').hidden = s.id !== 'lens'; $('canvas').classList.toggle('aiming', s.id === 'lens'); $('glyphRow').hidden = s.id !== 'matrix' && !(rigged() && rig().footage === 'matrix') && !(s.id === 'faces' && state.faces.back === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(rigged() && rig().footage === 'outrun') && !(s.id === 'faces' && state.faces.back === 'outrun'); syncTape(); syncFaces(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
 }
 function reseed() { state.seed = randomSeed(); $('seed').value = state.seed; draw(); commit(); }
 function surprise() {
-  const r = () => randomInt() / 4294967296, list = STYLES.filter(s => s.kind !== 'custom' && s.id !== 'blank'), s = list[Math.floor(r() * list.length)], f = formOf(s);
+  const r = () => randomInt() / 4294967296, list = STYLES.filter(s => s.kind !== 'custom' && s.id !== 'blank' && (s.kind !== 'faces' || album?.people.length)), s = list[Math.floor(r() * list.length)], f = formOf(s);
   for (const k of ['flows', 'freq', 'length', 'width', 'warp', 'spread']) { const [, min, max, step] = FORM[k]; f[k] = +Math.min(max, Math.max(min, Math.round(f[k] * 2 ** ((r() - 0.5) * 1.5) / step) * step)).toFixed(3); }
   if (s.kind === 'tape') { const from = STYLES.filter(q => q.kind === 'field' && q.id !== 'blank' || q.kind === 'trace'); state.tape.footage = from[Math.floor(r() * from.length)].id; }
   if (s.kind === 'lens') { const looks = Object.keys(LENS_LOOKS), l = lensLook(looks[Math.floor(r() * looks.length)]); Object.assign(f, l.values); state.lens.shape = l.shape; if (!filming() && !(media && state.lens.footage === 'media')) state.lens.footage = r() < 0.5 ? 'lights' : ['waves', 'cells', 'orbits', 'rain', 'outrun', 'contours'][Math.floor(r() * 6)]; }
+  if (s.kind === 'faces') { const looks = Object.keys(Faces.looks), backs = ['own', 'own', 'shapes', 'waves', 'cells', 'beams', 'contours', 'orbits']; state.faces.look = looks[Math.floor(r() * looks.length)]; state.faces.back = backs[Math.floor(r() * backs.length)]; }
   state.style = s.id; if (s.palette && !state.seen.includes(s.id)) state.seen.push(s.id); state.forms[s.id] = f; state.seed = randomSeed(); state.palette = r() < 0.4 ? PRESETS[Math.floor(r() * PRESETS.length)].colors.slice() : randomColors(3 + Math.floor(r() * 4));
   Object.assign(state.fx, { glow: Math.round(20 + r() * 60), glowSize: Math.round(20 + r() * 140), vignette: Math.round(r() * 40), grain: Math.round(r() * 8), chroma: r() < 0.3 ? Math.round(r() * 12) : 0, shine: r() < 0.25 ? Math.round(r() * 30) : 0, shineAngle: Math.round(r() * 360 - 180), backAngle: Math.round(r() * 360 - 180), blur: 0, hue: 0, exposure: 0 });
   syncAll(); draw(); commit(); thumbsSoon();
@@ -2840,7 +3199,7 @@ async function download() {
   const b = $('download'); b.disabled = true; b.textContent = 'Preparing…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    if (filming()) await seekMedia(media, footTime(time) * state.anim.dur);
+    await readFaces(); if (filming()) await seekMedia(media, footTime(time) * state.anim.dur);
     const { w, h } = state.size, sc = scene(); let name = 'page'; const cv = $('canvas');
     if (sc.kind === 'custom' && state.custom.lang === 'js' && !(custom && custom.w === w && custom.h === h && jsKey === jobKey(jsJob(w, h, sc)))) { const data = await exportRunner.run(jsJob(w, h, sc)); sc.custom = { id: 'export' + data.id, w, h, data }; name = 'export'; }
     if (cv.width !== w || cv.height !== h) name = 'export';
@@ -2959,7 +3318,7 @@ async function start() {
   field($('dur'), () => tidy(state.anim.dur), v => { state.anim.dur = Math.min(600, Math.max(0.2, v)); showTime(); syncExport(); commit(); });
   for (const [id, k] of [['xFormat', 'format'], ['xSize', 'size'], ['xFps', 'fps'], ['xQuality', 'quality'], ['xRepeat', 'repeat']]) for (const b of $(id).children) b.onclick = () => { state.video[k] = k === 'format' ? b.dataset.v : +b.dataset.v; syncExport(); commit(); };
   $('openExport').onclick = () => { $('exporter').hidden = !$('exporter').hidden; syncExport(); }; $('xGo').onclick = exportVideo; $('xCancel').onclick = () => { if (abort) abort.abort(); else $('exporter').hidden = true; };
-  $('surprise').onclick = surprise; $('download').onclick = download; $('reset').onclick = () => { state.forms = {}; state.custom.values = {}; state.fx = defaults(FX_FLAT); syncStyle(); draw(); commit(); };
+  $('surprise').onclick = surprise; $('download').onclick = download; $('reset').onclick = () => { state.forms = {}; for (const c of state.faces.cast) if (c) for (const k in PLACE) delete c[k]; state.custom.values = {}; state.fx = defaults(FX_FLAT); syncStyle(); draw(); commit(); };
   $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
   $('zoom').onclick = () => { const on = $('view').classList.toggle('full'); $('zoom').setAttribute('aria-pressed', on); fit(); };
   addEventListener('keydown', e => {
@@ -2969,7 +3328,7 @@ async function start() {
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); reseed(); }
     if (e.key === 'k') $('play').click(); if (e.key === 'r') surprise(); if (e.key === 'p') recolor(); if (e.key === 'd' && !$('download').disabled) download();
   });
-  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTools(); setupTape(); setupLens(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
+  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTools(); setupTape(); setupLens(); setupMedia(); $('fRetry').onclick = () => { missing = false; readFaces(); }; syncAll(); historyButtons(); refreshCustomShader(); draw();
   requestAnimationFrame(() => setTimeout(thumbs, 60));
 }
 start().catch(e => { $('info').textContent = 'Lumen could not start: ' + e.message; });

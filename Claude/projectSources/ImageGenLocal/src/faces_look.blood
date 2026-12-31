@@ -1,0 +1,123 @@
+/// Looking at a photo: turned crops for the networks, and the faces they report.
+namespace lumen.faces
+
+/// A square part of a photo, turned by `angle`, as `n` by `n` numbers from `low` to `high`.
+/// `view`: centre x, centre y, side, angle, low, high. Channels beyond the third stay at 0.
+pub fn crop(rgba: [u8], w: u32, h: u32, view: [f32], n: u32, channels: u32, mut out: [f32]) {
+    let ch = channels.to_u64()
+    let step = view[2] / n.to_f32()
+    let co = std.f32.cos(view[3])
+    let si = std.f32.sin(view[3])
+    // When the photo shrinks, each value is the average of a few points.
+    let k = std.f32.clamp(std.f32.ceil(step), 1.0, 8.0).to_u32()
+    let share = 1.0 / (k * k).to_f32()
+    let wide = w.to_u64()
+    for y in 0..n {
+        for x in 0..n {
+            let r: f32 = 0.0
+            let g: f32 = 0.0
+            let b: f32 = 0.0
+            for j in 0..k {
+                for i in 0..k {
+                    let u = ((x.to_f32() + (i.to_f32() + 0.5) / k.to_f32()) / n.to_f32() - 0.5) * view[2]
+                    let v = ((y.to_f32() + (j.to_f32() + 0.5) / k.to_f32()) / n.to_f32() - 0.5) * view[2]
+                    let px = view[0] + u * co - v * si - 0.5
+                    let py = view[1] + u * si + v * co - 0.5
+                    if px < 0.0 || py < 0.0 || px >= (w - 1).to_f32() || py >= (h - 1).to_f32() { continue }
+                    let fx = px - std.f32.floor(px)
+                    let fy = py - std.f32.floor(py)
+                    let at = (py.to_u64() * wide + px.to_u64()) * 4
+                    let w00 = (1.0 - fx) * (1.0 - fy)
+                    let w10 = fx * (1.0 - fy)
+                    let w01 = (1.0 - fx) * fy
+                    let w11 = fx * fy
+                    let low = at + wide * 4
+                    r += rgba[at].to_f32() * w00 + rgba[at + 4].to_f32() * w10 + rgba[low].to_f32() * w01 + rgba[low + 4].to_f32() * w11
+                    g += rgba[at + 1].to_f32() * w00 + rgba[at + 5].to_f32() * w10 + rgba[low + 1].to_f32() * w01 + rgba[low + 5].to_f32() * w11
+                    b += rgba[at + 2].to_f32() * w00 + rgba[at + 6].to_f32() * w10 + rgba[low + 2].to_f32() * w01 + rgba[low + 6].to_f32() * w11
+                }
+            }
+            let to = (y.to_u64() * n.to_u64() + x.to_u64()) * ch
+            let scale = (view[5] - view[4]) * share / 255.0
+            out[to] = view[4] + r * scale
+            out[to + 1] = view[4] + g * scale
+            out[to + 2] = view[4] + b * scale
+            for c in 3..ch { out[to + c] = 0.0 }
+        }
+    }
+}
+
+/// Numbers kept per face: score, centre x and y, side, then six points (eyes, nose, mouth, ears).
+pub const FACE: u64 = 16
+
+/// Reads the detector's 896 guesses for one square of the photo and adds the likely ones to `out`,
+/// in photo pixels. `found` is how many are there already; answers how many there are now.
+pub fn read_faces(guess: [f32], score: [f32], view: [f32], least: f32, mut out: [f32], found: u32) -> u32 {
+    let count = found.to_u64()
+    for i in 0..896u64 {
+        let s = 1.0 / (1.0 + std.f32.exp(-std.f32.clamp(score[i], -50.0, 50.0)))
+        if s < least || (count + 1) * FACE > out.len() { continue }
+        // Two guesses per cell on a 16 x 16 grid, then six per cell on an 8 x 8 grid.
+        let grid: u64 = if i < 512 { 16 } else { 8 }
+        let cell = if i < 512 { i / 2 } else { (i - 512) / 6 }
+        let cx = ((cell % grid).to_f32() + 0.5) / grid.to_f32() - 0.5
+        let cy = ((cell / grid).to_f32() + 0.5) / grid.to_f32() - 0.5
+        let g = i * 16
+        let to = count * FACE
+        out[to] = s
+        out[to + 1] = view[0] + (cx + guess[g] / 128.0) * view[2]
+        out[to + 2] = view[1] + (cy + guess[g + 1] / 128.0) * view[2]
+        out[to + 3] = std.f32.max(guess[g + 2], guess[g + 3]) / 128.0 * view[2]
+        for k in 0..6u64 {
+            out[to + 4 + k * 2] = view[0] + (cx + guess[g + 4 + k * 2] / 128.0) * view[2]
+            out[to + 5 + k * 2] = view[1] + (cy + guess[g + 5 + k * 2] / 128.0) * view[2]
+        }
+        count += 1
+    }
+    count.to_u32()
+}
+
+fn overlap(a: [f32], i: u64, j: u64) -> f32 {
+    let si = a[i * FACE + 3]
+    let sj = a[j * FACE + 3]
+    let dx = (si + sj) / 2.0 - std.f32.abs(a[i * FACE + 1] - a[j * FACE + 1])
+    let dy = (si + sj) / 2.0 - std.f32.abs(a[i * FACE + 2] - a[j * FACE + 2])
+    if dx <= 0.0 || dy <= 0.0 { return 0.0 }
+    let least = std.f32.min(si, sj)
+    let shared = std.f32.min(dx, least) * std.f32.min(dy, least)
+    // Compared with the smaller one, so a part of a face never counts as a second face.
+    shared / (least * least)
+}
+
+/// Joins guesses about the same face into one, weighted by their scores. Answers how many remain,
+/// the surest first.
+pub fn merge_faces(mut a: [f32], found: u32) -> u32 {
+    let n = found.to_u64()
+    let kept: u64 = 0
+    loop {
+        let best = kept
+        for i in kept..n { if a[i * FACE] > a[best * FACE] { best = i } }
+        if kept >= n || a[best * FACE] <= 0.0 { break }
+        for k in 0..FACE {
+            let t = a[kept * FACE + k]
+            a[kept * FACE + k] = a[best * FACE + k]
+            a[best * FACE + k] = t
+        }
+        let sum: [f32; 16] = [0.0; 16]
+        let weight: f32 = 0.0
+        for i in kept..n {
+            let s = a[i * FACE]
+            if s <= 0.0 || (i != kept && overlap(a, kept, i) < 0.35) { continue }
+            // Only guesses of about the same size shape the result.
+            let ratio = a[i * FACE + 3] / a[kept * FACE + 3]
+            if ratio > 0.7 && ratio < 1.4 {
+                for k in 1..FACE { sum[k] += a[i * FACE + k] * s }
+                weight += s
+            }
+            if i != kept { a[i * FACE] = 0.0 }
+        }
+        for k in 1..FACE { a[kept * FACE + k] = sum[k] / weight }
+        kept += 1
+    }
+    kept.to_u32()
+}

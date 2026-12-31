@@ -14,6 +14,16 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let share = if base.is_empty() { "" } else {
             "<meta property=\"og:url\" content=\"${base}/\">\n<meta property=\"og:image\" content=\"${base}/share.jpg\">\n<link rel=\"canonical\" href=\"${base}/\">"
         }
+        let faces = ""
+        for name in ["eyes", "sheet", "hair", "cuts", "extras", "draw", "paper", "clothes", "acts", "big", "cube", "solid", "pixel", "pop", "stage"] {
+            faces = "$faces${part("faces/$name.js")?}"
+        }
+        let eyes = std.enc.base64_str(std.sys.Fs.read("build/faces.wasm")?, .Standard)
+        let models = "{\"nets\":${std.sys.Fs.read_text("models/face-models.json")?},\"mean\":${std.sys.Fs.read_text("models/face-mean.json")?}}"
+        let extra = "/* Lumen: the Faces style. Loaded by index.html when it is chosen. Face and hair models: Google MediaPipe, Apache License 2.0. */\nwindow.LumenFaces = (() => {\nconst FACES_WASM = \"$eyes\"; let FACES_MODELS = $models;\n$faces\n})();\n"
+        std.sys.write_text("dist/lumen-faces.js", extra)?
+        // The page asks for this very version, so that an old copy in a browser's cache is never used.
+        let version = std.hash.crc32_from(0, std.bytes.of_str(extra).view_of())
         let page = part("index.html")?
             .replace("/*__CSS__*/", part("style.css")?)
             .replace("/*__SHADERS__*/", part("shaders.js")?)
@@ -27,10 +37,12 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             .replace("/*__CUSTOM__*/", part("custom.js")?)
             .replace("/*__MOTION__*/", part("motion.js")?)
             .replace("/*__APP__*/", part("app.js")?)
+            .replace("__FACES_VERSION__", "$version")
+            .replace("/*__APACHE__*/", std.sys.Fs.read_text("models/LICENSE-APACHE-2.0.txt")?.replace("<", "&lt;"))
             .replace("/*__LICENSE__*/", part("blood-license.txt")?)
             .replace("<!--__SHARE__-->", share)
             .replace("__WASM__", wasm)
         std.sys.write_text("dist/index.html", page)?
-        std.sys.Stdio.write_out("dist/index.html: ${page.len() / 1024} KB\n")?
+        std.sys.Stdio.write_out("dist/index.html: ${page.len() / 1024} KB, dist/lumen-faces.js: ${extra.len() / 1024} KB\n")?
     }
 }

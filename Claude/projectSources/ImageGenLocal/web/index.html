@@ -8,7 +8,7 @@
 The engine in this page is built with Blood (https://github.com/anomalyco/blood):
 /*__LICENSE__*/
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="description" content="Make abstract wallpapers, transparent overlays and seamless video loops in your browser. Nothing is uploaded.">
 <meta name="theme-color" content="#1c1c1a">
 <meta property="og:type" content="website">
@@ -35,7 +35,29 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
   <nav id="styles" aria-label="Style"></nav>
   <section id="stage" aria-label="Preview">
     <div id="view"><canvas id="canvas"></canvas><i id="aim" hidden></i></div>
-    <div id="drop" hidden>Drop a photo or a video to film it</div>
+    <div id="drop" hidden>Drop a photo or a video</div>
+    <div id="empty" hidden><strong>Turn a photo into characters</strong><p>Everybody in the picture becomes a character you can dress, move and animate. The photo stays on your device.</p><button id="fFirst" class="primary">Import a photo</button></div>
+    <div id="busy" role="status" hidden><i></i><span></span></div>
+    <div id="missing" role="alert" hidden><strong>Faces could not be loaded</strong><p>This style lives in its own file, <code>lumen-faces.js</code>. It must be in the same folder as this page.</p><button id="fRetry" class="primary">Try again</button></div>
+    <section id="about" role="dialog" aria-label="How faces are read" hidden>
+      <h2>How faces are read</h2>
+      <p>Lumen finds faces and hair with three trained models published by Google in MediaPipe. They come with Lumen and run on your device: your photo is never sent anywhere, not to Google either.</p>
+      <ul>
+        <li><strong>Face detector</strong> finds every face in the photo.</li>
+        <li><strong>Face landmarks</strong> places 478 points on each face: eyes, brows, nose, lips, outline.</li>
+        <li><strong>Hair segmenter</strong> tells which parts of the picture are hair.</li>
+      </ul>
+      <p>Everything else is Lumen's own work: hair cuts, hats, clothes, colors, drawing styles and movements. The models were converted to another file format and run on Lumen's own engine.</p>
+      <h3>Google's pages</h3>
+      <ul class="links">
+        <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener noreferrer">Face Landmarker</a></li>
+        <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter" target="_blank" rel="noopener noreferrer">Image Segmenter</a>, with the hair model</li>
+        <li><a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener noreferrer">MediaPipe source code</a></li>
+      </ul>
+      <p class="small">MediaPipe is made by Google and shared under the Apache License 2.0. Lumen is not affiliated with Google.</p>
+      <details><summary>License text</summary><pre>/*__APACHE__*/</pre></details>
+      <div class="row end"><button id="aboutClose">Close</button></div>
+    </section>
     <div id="transport">
       <button id="play" title="Play or pause (K)">Play</button>
       <input type="range" id="scrub" min="0" max="1" step="0.0001" value="0" aria-label="Position in the loop">
@@ -62,6 +84,33 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
     <div id="notice" role="status" aria-live="polite"></div>
   </section>
   <aside id="panel" aria-label="Settings">
+    <section id="faceGroup" hidden>
+      <h2>Drawing style</h2>
+      <div class="chips" id="fLooks" role="group" aria-label="Drawing style"></div>
+      <div class="row"><label class="label" for="fBack">Background</label><select id="fBack"></select></div>
+      <div class="row"><span class="label">Framing</span><div class="chips tight" id="fFrame" role="group" aria-label="Framing"><button data-v="portrait">Portrait</button><button data-v="photo">Whole photo</button></div></div>
+      <div class="chips" id="fOptions" role="group" aria-label="Options"><button data-k="only" title="Only the yellow ball, without hair or body">Face only</button><button data-k="four">Four panels</button><button data-k="dots" title="Show the points read on each face">Show points</button></div>
+      <p class="note" id="fPaletteNote"></p>
+    </section>
+    <section id="castGroup" hidden>
+      <h2>Characters</h2>
+      <div class="row"><button id="fPick">Import photo</button><span id="fName"></span></div>
+      <div id="fCast" role="group" aria-label="Choose a character"></div>
+      <div id="fPerson" hidden>
+        <div class="row"><span class="label">In the picture</span><button id="fOn"></button></div>
+        <div class="row"><label class="label" for="fAct">Movement</label><select id="fAct"></select></div>
+        <div class="row"><span class="label">Pose</span><div class="chips tight" id="fPose" role="group" aria-label="Pose"><button data-v="photo" title="Turned as in the photo">Photo</button><button data-v="front">Facing front</button></div></div>
+        <div id="fPlace"></div>
+        <div class="row"><button id="fHome">Put back in place</button></div>
+        <p class="note">Drag a character on the picture to move it.</p>
+      </div>
+      <button id="aboutOpen" class="textlink">Faces are read with Google MediaPipe</button>
+    </section>
+    <section id="wearGroup" hidden>
+      <h2 id="fWearTitle">Appearance</h2>
+      <div id="fWear"></div>
+      <div class="row"><button id="fNatural">Back to the photo</button></div>
+    </section>
     <section>
       <h2>Size</h2>
       <div id="ratios" class="chips" role="group" aria-label="Aspect ratio"></div>

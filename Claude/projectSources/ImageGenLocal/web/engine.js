@@ -253,46 +253,12 @@ class Renderer {
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit, scene.media.view] : 0, scene.trace === 5 ? this.glyphText : 0, !!worn]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit, scene.media.view] : 0, scene.trace === 5 || scene.under?.trace === 5 ? this.glyphText : 0, !!worn, ...(scene.kind === 'faces' ? [scene.under || 0, scene.cast?.key || 0] : [])]);
     if (keys.ink !== inkKey) {
-      if (scene.kind === 'media') {
-        const m = scene.media.item, key = m.stamp + ':' + m.frame;
-        if (this.mediaKey !== key) {
-          if (!this.media || this.mediaSize !== m.w + 'x' + m.h) {
-            if (this.media) gl.deleteTexture(this.media); this.media = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.media); this.mediaSize = m.w + 'x' + m.h;
-            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-          }
-          gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
-        }
-        this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit', uView: scene.media.view || [0, 0, 0, 0] }, dst);
-      } else if (scene.kind === 'trace' || js) {
-        const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
-        if (this.traceKey !== traceKey) {
-          let g;
-          if (js) g = scene.custom.data;
-          else g = this.core.trace(scene.trace, scene.seed, [w / scale, h / scale, f.flows, f.freq, f.length, f.width, f.warp / 100, f.spread / 100, f.evolve, drift, loop, f.pulse / 100, f.bursts]);
-          this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
-        }
-        if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); this.picture(set, 'wordTex', js.words, js.wordsAt); set.jsId = scene.custom.id; }
-        if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
-        else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-        this.drawStrokes(set, dst, scale, scene);
-        if (js && set.wordTex) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.wordTex }, dst); gl.disable(gl.BLEND); }
-      } else {
-        const user = scene.kind === 'custom' && this.programs.user;
-        const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
-        if (scene.road) {
-          const key = JSON.stringify([scene.road.title, scene.road.colors]);
-          if (this.titleKey !== key) {
-            const px = drawTitle(this.titleCanvas ||= document.createElement('canvas'), scene.road.title, scene.road.colors); if (this.title) gl.deleteTexture(this.title); this.titleKey = key; this.titleRatio = px ? px.width / px.height : 0;
-            this.title = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.title); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, px || new ImageData(1, 1)); gl.generateMipmap(gl.TEXTURE_2D);
-            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-          }
-        }
-        const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
-        const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = this.userTypes[k] === 'text' ? this.wordTexture(k, v) : typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
-        this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
-      }
+      if (scene.kind === 'faces') {
+        if (scene.under) this.footage(set, { ...scene, ...scene.under }, dst, scale, seed4, null); else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        if (scene.cast) this.people(scene.cast, dst, w, h);
+      } else this.footage(set, scene, dst, scale, seed4, js);
       keys.ink = inkKey; keys.blur = null; keys.tape = null;
     }
     if (lens) {
@@ -321,6 +287,55 @@ class Renderer {
       uChroma: fx.chroma, uVignette: fx.vignette / 100, uCurve: fx.curve / 100, uGrain: fx.grain / 100, uGrainSize: Math.max(fx.grainSize, 0.1), uGrainColor: fx.grainColor / 100,
       uScan: fx.scan / 100, uScanGap: fx.scanGap, uPhosphor: fx.phosphor / 100, uBack: fx.back / 100, uBackAngle: fx.backAngle
     }, out, w, h);
+  }
+  /* Draws one style, or the visitor's photo or video, before any effect. */
+  footage(set, scene, dst, scale, seed4, js) {
+    const gl = this.gl, { w, h } = set, short = Math.min(w, h), f = scene.form, { drift = 0, loop = 0, time = 0 } = scene;
+    if (scene.kind === 'media') {
+      const m = scene.media.item, key = m.stamp + ':' + m.frame;
+      if (this.mediaKey !== key) {
+        if (!this.media || this.mediaSize !== m.w + 'x' + m.h) {
+          if (this.media) gl.deleteTexture(this.media); this.media = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.media); this.mediaSize = m.w + 'x' + m.h;
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
+      }
+      this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit', uView: scene.media.view || [0, 0, 0, 0] }, dst);
+    } else if (scene.kind === 'trace' || js) {
+      const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
+      if (this.traceKey !== traceKey) {
+        let g;
+        if (js) g = scene.custom.data;
+        else g = this.core.trace(scene.trace, scene.seed, [w / scale, h / scale, f.flows, f.freq, f.length, f.width, f.warp / 100, f.spread / 100, f.evolve, drift, loop, f.pulse / 100, f.bursts]);
+        this.fill(this.strokes, g.pts); this.fill(this.dots, g.dots); this.fill(this.glyphs, g.glyphs || new Float32Array(0)); this.traceKey = traceKey; this.full = !!g.full;
+      }
+      if (js && set.jsId !== scene.custom.id) { this.picture(set, 'baseTex', js.base); this.picture(set, 'inkTex', js.ink); this.picture(set, 'wordTex', js.words, js.wordsAt); set.jsId = scene.custom.id; }
+      if (js && set.inkTex) this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.inkTex }, dst);
+      else { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      this.drawStrokes(set, dst, scale, scene);
+      if (js && set.wordTex) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: set.wordTex }, dst); gl.disable(gl.BLEND); }
+    } else {
+      const user = scene.kind === 'custom' && this.programs.user;
+      const body = FIELDS[scene.kind === 'custom' ? 'blank' : scene.style];
+      if (scene.road) {
+        const key = JSON.stringify([scene.road.title, scene.road.colors]);
+        if (this.titleKey !== key) {
+          const px = drawTitle(this.titleCanvas ||= document.createElement('canvas'), scene.road.title, scene.road.colors); if (this.title) gl.deleteTexture(this.title); this.titleKey = key; this.titleRatio = px ? px.width / px.height : 0;
+          this.title = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.title); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, px || new ImageData(1, 1)); gl.generateMipmap(gl.TEXTURE_2D);
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        }
+      }
+      const prog = user || this.program('field:' + scene.style, () => GLSL.quad, () => GLSL.field(body));
+      const mine = {}; if (user) for (const [k, v] of Object.entries(scene.my || {})) mine[k] = this.userTypes[k] === 'text' ? this.wordTexture(k, v) : typeof v === 'string' ? [1, 3, 5].map(i => { const c = parseInt(v.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) : v;
+      this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
+    }
+  }
+  /* Lays the characters of the Faces style, drawn on a canvas, over what is already there. */
+  people(cast, dst, w, h) {
+    const gl = this.gl, c = cast.draw(this.castCanvas ||= document.createElement('canvas'), w, h);
+    if (this.castSize !== w + 'x' + h) { if (this.castTex) gl.deleteTexture(this.castTex); this.castTex = this.texture(w, h, gl.SRGB8_ALPHA8); this.castSize = w + 'x' + h; }
+    gl.bindTexture(gl.TEXTURE_2D, this.castTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.pass(this.program('picture', () => GLSL.quad, () => GLSL.picture), { uTex: this.castTex }, dst); gl.disable(gl.BLEND);
   }
   blur(set, sigma) {
     const down = this.program('down', () => GLSL.quad, () => GLSL.down), gauss = this.program('gauss', () => GLSL.quad, () => GLSL.gauss);

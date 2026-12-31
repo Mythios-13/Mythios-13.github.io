@@ -1,0 +1,35 @@
+/// The second WebAssembly module: finds and measures faces with the networks of `models/`. It is loaded only
+/// when the Faces style is chosen. See `src/faces_net.blood` and `src/faces_look.blood`.
+namespace lumen.faces_engine
+
+@export("lumen_faces_unpack")
+pub fn lumen_faces_unpack(src: [u8], mut out: [f32]) { lumen.faces.unpack_half(src, mut out) }
+
+@export("lumen_faces_run")
+pub fn lumen_faces_run(program: [u32], weights: [f32], mut memory: [f32]) -> u32 { lumen.faces.run(program, weights, mut memory) }
+
+@export("lumen_faces_crop")
+pub fn lumen_faces_crop(rgba: [u8], w: u32, h: u32, view: [f32], n: u32, channels: u32, mut out: [f32]) { lumen.faces.crop(rgba, w, h, view, n, channels, mut out) }
+
+@export("lumen_faces_read")
+pub fn lumen_faces_read(guess: [f32], score: [f32], view: [f32], least: f32, mut out: [f32], found: u32) -> u32 { lumen.faces.read_faces(guess, score, view, least, mut out, found) }
+
+@export("lumen_faces_merge")
+pub fn lumen_faces_merge(mut list: [f32], found: u32) -> u32 { lumen.faces.merge_faces(mut list, found) }
+
+/// Keeps every export in the module: a library holds only what its root reaches.
+@export("lumen_faces_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let bytes: [u8; 4] = [0; 4]
+        let words: [u32; 2] = [0; 2]
+        let view: [f32; 16] = [0.0; 16]
+        let room: [f32; 16] = [0.0; 16]
+        lumen_faces_unpack(bytes, mut room)
+        let _ = lumen_faces_run(words, view, mut room)
+        lumen_faces_crop(bytes, 1, 1, view, 1, 3, mut room)
+        let _ = lumen_faces_read(view, view, view, 1.0, mut room, 0)
+        let _ = lumen_faces_merge(mut room, 1)
+    }
+    1
+}

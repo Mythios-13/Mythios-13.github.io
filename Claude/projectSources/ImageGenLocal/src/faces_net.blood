@@ -1,0 +1,298 @@
+/// A small runner for trained networks. `poc/faces/tools/pack.js` turns a .tflite file into a program (a list
+/// of whole numbers) and weights; pictures are stored row by row, channels together.
+namespace lumen.faces
+
+/// Reads half-precision numbers (two bytes each, low byte first).
+pub fn unpack_half(src: [u8], mut out: [f32]) {
+    let n = std.num.min(src.len() / 2, out.len())
+    for i in 0..n {
+        let h = src[i * 2].to_u32() | (src[i * 2 + 1].to_u32() << 8)
+        let sign = (h >> 15) << 31
+        let power = (h >> 10) & 31
+        let rest = h & 1023
+        out[i] = if power == 0 {
+            let v = rest.to_f32() / 16777216.0
+            if sign == 0 { v } else { -v }
+        } else { std.f32.from_bits(sign | ((power + 112) << 23) | (rest << 13)) }
+    }
+}
+
+/// A convolution. Weights come in groups of 8 output channels, so 8 results are summed at once.
+fn conv(p: [u32], w: [f32], mut a: [f32]) {
+    let src = p[0].to_u64()
+    let ih = p[1].to_u64()
+    let iw = p[2].to_u64()
+    let ic = p[3].to_u64()
+    let dst = p[4].to_u64()
+    let oh = p[5].to_u64()
+    let ow = p[6].to_u64()
+    let oc = p[7].to_u64()
+    let kernel = p[8].to_u64()
+    let bias = p[9].to_u64()
+    let kh = p[10].to_u64()
+    let kw = p[11].to_u64()
+    let stride = p[12].to_u64()
+    let top = p[13].to_u64()
+    let left = p[14].to_u64()
+    let relu = p[15] == 1
+    let groups = (oc + 7) / 8
+    let zero = std.simd.f32x4.splat(0.0)
+    for oy in 0..oh {
+        for ox in 0..ow {
+            let to = dst + (oy * ow + ox) * oc
+            for g in 0..groups {
+                let s0 = std.simd.f32x4.load_slice(w, bias + g * 8)
+                let s1 = std.simd.f32x4.load_slice(w, bias + g * 8 + 4)
+                let from = kernel + g * 8 * kh * kw * ic
+                for ky in 0..kh {
+                    let y = oy * stride + ky
+                    if y < top || y - top >= ih { continue }
+                    for kx in 0..kw {
+                        let x = ox * stride + kx
+                        if x < left || x - left >= iw { continue }
+                        let at = src + ((y - top) * iw + (x - left)) * ic
+                        let k = from + (ky * kw + kx) * ic * 8
+                        for c in 0..ic {
+                            let v = std.simd.f32x4.splat(a[at + c])
+                            s0 = s0 + v * std.simd.f32x4.load_slice(w, k + c * 8)
+                            s1 = s1 + v * std.simd.f32x4.load_slice(w, k + c * 8 + 4)
+                        }
+                    }
+                }
+                if relu {
+                    s0 = std.simd.f32x4.max(s0, zero)
+                    s1 = std.simd.f32x4.max(s1, zero)
+                }
+                let left_over = oc - g * 8
+                if left_over >= 8 {
+                    std.simd.f32x4.store_slice(s0, mut a, to + g * 8)
+                    std.simd.f32x4.store_slice(s1, mut a, to + g * 8 + 4)
+                } else {
+                    let r0 = std.simd.f32x4.to_array(s0)
+                    let r1 = std.simd.f32x4.to_array(s1)
+                    for c in 0..left_over { a[to + g * 8 + c] = if c < 4 { r0[c] } else { r1[c - 4] } }
+                }
+            }
+        }
+    }
+}
+
+/// A convolution that keeps channels apart.
+fn conv_each(p: [u32], w: [f32], mut a: [f32]) {
+    let src = p[0].to_u64()
+    let ih = p[1].to_u64()
+    let iw = p[2].to_u64()
+    let n = p[3].to_u64()
+    let dst = p[4].to_u64()
+    let oh = p[5].to_u64()
+    let ow = p[6].to_u64()
+    let kernel = p[8].to_u64()
+    let bias = p[9].to_u64()
+    let kh = p[10].to_u64()
+    let kw = p[11].to_u64()
+    let stride = p[12].to_u64()
+    let top = p[13].to_u64()
+    let left = p[14].to_u64()
+    let relu = p[15] == 1
+    let wide = n / 4
+    for oy in 0..oh {
+        for ox in 0..ow {
+            let to = dst + (oy * ow + ox) * n
+            for g in 0..wide {
+                let sum = std.simd.f32x4.load_slice(w, bias + g * 4)
+                for ky in 0..kh {
+                    let y = oy * stride + ky
+                    if y < top || y - top >= ih { continue }
+                    for kx in 0..kw {
+                        let x = ox * stride + kx
+                        if x < left || x - left >= iw { continue }
+                        sum = sum + std.simd.f32x4.load_slice(a, src + ((y - top) * iw + (x - left)) * n + g * 4) * std.simd.f32x4.load_slice(w, kernel + (ky * kw + kx) * n + g * 4)
+                    }
+                }
+                if relu { sum = std.simd.f32x4.max(sum, std.simd.f32x4.splat(0.0)) }
+                std.simd.f32x4.store_slice(sum, mut a, to + g * 4)
+            }
+            for c in wide * 4..n {
+                let sum = w[bias + c]
+                for ky in 0..kh {
+                    let y = oy * stride + ky
+                    if y < top || y - top >= ih { continue }
+                    for kx in 0..kw {
+                        let x = ox * stride + kx
+                        if x < left || x - left >= iw { continue }
+                        sum += a[src + ((y - top) * iw + (x - left)) * n + c] * w[kernel + (ky * kw + kx) * n + c]
+                    }
+                }
+                a[to + c] = if relu { std.f32.max(sum, 0.0) } else { sum }
+            }
+        }
+    }
+}
+
+/// The reverse of a convolution: every input value spreads over a patch of a larger picture.
+fn conv_spread(p: [u32], w: [f32], mut a: [f32]) {
+    let src = p[0].to_u64()
+    let ih = p[1].to_u64()
+    let iw = p[2].to_u64()
+    let ic = p[3].to_u64()
+    let dst = p[4].to_u64()
+    let oh = p[5].to_u64()
+    let ow = p[6].to_u64()
+    let oc = p[7].to_u64()
+    let kernel = p[8].to_u64()
+    let bias = p[9].to_u64()
+    let kh = p[10].to_u64()
+    let kw = p[11].to_u64()
+    let stride = p[12].to_u64()
+    let top = p[13].to_u64()
+    let left = p[14].to_u64()
+    for i in 0..oh * ow { for c in 0..oc { a[dst + i * oc + c] = w[bias + c] } }
+    for y in 0..ih {
+        for x in 0..iw {
+            let from = src + (y * iw + x) * ic
+            for ky in 0..kh {
+                let oy = y * stride + ky
+                if oy < top || oy - top >= oh { continue }
+                for kx in 0..kw {
+                    let ox = x * stride + kx
+                    if ox < left || ox - left >= ow { continue }
+                    for c in 0..oc {
+                        let sum: f32 = 0.0
+                        let k = kernel + ((c * kh + ky) * kw + kx) * ic
+                        for i in 0..ic { sum += a[from + i] * w[k + i] }
+                        a[dst + ((oy - top) * ow + (ox - left)) * oc + c] += sum
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The largest value of each square; `marks`, if any, remembers which one it was.
+fn pool(p: [u32], mut a: [f32]) {
+    let src = p[0].to_u64()
+    let ih = p[1].to_u64()
+    let iw = p[2].to_u64()
+    let n = p[3].to_u64()
+    let dst = p[4].to_u64()
+    let oh = p[5].to_u64()
+    let ow = p[6].to_u64()
+    let k = p[7].to_u64()
+    let stride = p[8].to_u64()
+    let keep = p[9] != 0xffff_ffff
+    let marks = p[9].to_u64()
+    for oy in 0..oh {
+        for ox in 0..ow {
+            for c in 0..n {
+                let best: f32 = -1.0e30
+                let which: u64 = 0
+                for ky in 0..k {
+                    if oy * stride + ky >= ih { continue }
+                    for kx in 0..k {
+                        if ox * stride + kx >= iw { continue }
+                        let v = a[src + ((oy * stride + ky) * iw + ox * stride + kx) * n + c]
+                        if v > best {
+                            best = v
+                            which = ky * k + kx
+                        }
+                    }
+                }
+                let at = (oy * ow + ox) * n + c
+                a[dst + at] = best
+                if keep { a[marks + at] = which.to_f32() }
+            }
+        }
+    }
+}
+
+/// Puts pooled values back where they came from, zero elsewhere.
+fn unpool(p: [u32], mut a: [f32]) {
+    let src = p[0].to_u64()
+    let marks = p[1].to_u64()
+    let ih = p[2].to_u64()
+    let iw = p[3].to_u64()
+    let n = p[4].to_u64()
+    let dst = p[5].to_u64()
+    let ow = iw * 2
+    for i in 0..ih * iw * 4 * n { a[dst + i] = 0.0 }
+    for y in 0..ih {
+        for x in 0..iw {
+            for c in 0..n {
+                let at = (y * iw + x) * n + c
+                let which = a[marks + at].to_u64()
+                a[dst + ((y * 2 + which / 2) * ow + x * 2 + which % 2) * n + c] = a[src + at]
+            }
+        }
+    }
+}
+
+/// Runs a program on its working memory. Answers the number of steps done, or 0 for an unknown step.
+pub fn run(program: [u32], w: [f32], mut a: [f32]) -> u32 {
+    let at: u64 = 0
+    let steps: u32 = 0
+    while at + 1 < program.len() {
+        let size = program[at + 1].to_u64()
+        let p = program[at + 2..at + 2 + size]
+        match program[at] {
+            1 => conv(p, w, mut a)
+            2 => conv_each(p, w, mut a)
+            3 => {
+                // Negative values are scaled, each channel by its own amount.
+                let n = p[3].to_u64()
+                let zero = std.simd.f32x4.splat(0.0)
+                for i in 0..p[2].to_u64() {
+                    let from = p[0].to_u64() + i * n
+                    let to = p[1].to_u64() + i * n
+                    for g in 0..n / 4 {
+                        let v = std.simd.f32x4.load_slice(a, from + g * 4)
+                        let r = std.simd.f32x4.max(v, zero) + std.simd.f32x4.min(v, zero) * std.simd.f32x4.load_slice(w, p[4].to_u64() + g * 4)
+                        std.simd.f32x4.store_slice(r, mut a, to + g * 4)
+                    }
+                    for c in n / 4 * 4..n {
+                        let v = a[from + c]
+                        a[to + c] = if v < 0.0 { v * w[p[4].to_u64() + c] } else { v }
+                    }
+                }
+            }
+            4 => {
+                for i in 0..p[3].to_u64() {
+                    let v = a[p[0].to_u64() + i] + a[p[1].to_u64() + i]
+                    a[p[2].to_u64() + i] = if p[4] == 1 { std.f32.max(v, 0.0) } else { v }
+                }
+            }
+            5 => {
+                // Zeros around a picture, or after its channels.
+                let ih = p[1].to_u64()
+                let iw = p[2].to_u64()
+                let ic = p[3].to_u64()
+                let oh = p[5].to_u64()
+                let ow = p[6].to_u64()
+                let oc = p[7].to_u64()
+                for i in 0..oh * ow * oc { a[p[4].to_u64() + i] = 0.0 }
+                for y in 0..ih {
+                    for x in 0..iw {
+                        for c in 0..ic { a[p[4].to_u64() + ((y + p[8].to_u64()) * ow + x + p[9].to_u64()) * oc + c + p[10].to_u64()] = a[p[0].to_u64() + (y * iw + x) * ic + c] }
+                    }
+                }
+            }
+            6 => pool(p, mut a)
+            7 => unpool(p, mut a)
+            8 => conv_spread(p, w, mut a)
+            9 => {
+                // Joins two lists of rows: `n` rows of p[3] values, then p[4] values.
+                let one = p[3].to_u64()
+                let two = p[4].to_u64()
+                for i in 0..p[5].to_u64() {
+                    for c in 0..one { a[p[2].to_u64() + i * (one + two) + c] = a[p[0].to_u64() + i * one + c] }
+                    for c in 0..two { a[p[2].to_u64() + i * (one + two) + one + c] = a[p[1].to_u64() + i * two + c] }
+                }
+            }
+            10 => { for i in 0..p[2].to_u64() { a[p[1].to_u64() + i] = 1.0 / (1.0 + std.f32.exp(-a[p[0].to_u64() + i])) } }
+            11 => { for i in 0..p[2].to_u64() { a[p[1].to_u64() + i] = std.f32.max(a[p[0].to_u64() + i], 0.0) } }
+            _ => return 0
+        }
+        at += 2 + size
+        steps += 1
+    }
+    steps
+}
