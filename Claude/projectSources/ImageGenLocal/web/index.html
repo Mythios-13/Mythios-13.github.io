@@ -34,7 +34,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
 <main>
   <nav id="styles" aria-label="Style"></nav>
   <section id="stage" aria-label="Preview">
-    <div id="view"><canvas id="canvas"></canvas></div>
+    <div id="view"><canvas id="canvas"></canvas><i id="aim" hidden></i></div>
     <div id="drop" hidden>Drop a photo or a video to film it</div>
     <div id="transport">
       <button id="play" title="Play or pause (K)">Play</button>
@@ -84,9 +84,9 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
       <div class="chips" id="motions"></div>
       <p id="motionNote"></p>
     </section>
-    <section id="tapeGroup" hidden>
-      <h2>Viewfinder</h2>
-      <div class="row"><label class="label" for="tFootage">Footage</label><select id="tFootage"></select></div>
+    <section id="footGroup" hidden>
+      <h2>Footage</h2>
+      <div class="row"><label class="label" for="tFootage">Show</label><select id="tFootage"></select></div>
       <div class="row"><span class="label">Your file</span><button id="mPick">Import photo or video</button><input id="mFile" type="file" accept="image/*,video/*,.heic,.heif,.mkv,.mov" hidden></div>
       <div id="mBox" hidden>
         <p id="mName"></p>
@@ -95,6 +95,16 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
       </div>
       <div class="row"><span class="label">Sound</span><div class="chips tight" id="sChips" role="group" aria-label="Sound"><button data-k="original" title="Keep the sound of your video">Original</button><button data-k="tapeSound" title="Hiss, crackle and pitch drops in time with the glitches">Tape effects</button></div></div>
       <p id="sNote"></p>
+    </section>
+    <section id="lensGroup" hidden>
+      <h2>Ready-made lenses</h2>
+      <div class="chips" id="lLooks" role="group" aria-label="Ready-made lenses"></div>
+      <div class="row"><span class="label">Sharp zone</span><div class="chips tight" id="lShape" role="group" aria-label="Shape of the sharp zone"><button data-v="oval">Oval</button><button data-v="band">Band</button></div></div>
+      <div class="row"><label class="label" for="lStreakColor">Streak color</label><input id="lStreakColor" type="color"></div>
+      <p id="lNote">Click or drag on the picture to choose where it is sharp.</p>
+    </section>
+    <section id="tapeGroup" hidden>
+      <h2>Viewfinder</h2>
       <div class="row"><label class="label" for="tStatus">Status</label><input id="tStatus" maxlength="40" placeholder="REC, PLAY, PAUSE…" spellcheck="false"></div>
       <div class="row"><label class="label" for="tCaption">Caption</label><input id="tCaption" maxlength="80" placeholder="Your text" spellcheck="false"></div>
       <div class="row"><label class="label" for="tDate">Date</label><input id="tDate" type="date"></div>
@@ -137,6 +147,7 @@ The engine in this page is built with Blood (https://github.com/anomalyco/blood)
 /*__SHADERS__*/
 /*__TAPE__*/
 /*__OUTRUN__*/
+/*__LENS__*/
 /*__MEDIA__*/
 /*__SOUND__*/
 </script>

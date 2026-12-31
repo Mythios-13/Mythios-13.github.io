@@ -13,7 +13,8 @@ const FORM = {
   freq: ['Frequency', 0.1, 8, 0.05, 2], length: ['Length', 10, 800, 5, 240], width: ['Width', 0.2, 20, 0.1, 2],
   warp: ['Turbulence', 0, 300, 1, 100, '%'], spread: ['Variation', 0, 300, 1, 100, '%'], evolve: ['Evolve', 0, 10, 0.01, 0],
   light: ['Light mix', 0, 100, 1, 60, '%'], soft: ['Softness', 0, 100, 1, 30, '%'], ink: ['Opacity', 0, 200, 1, 80, '%'],
-  pulse: ['Light pulses', 0, 100, 1, 0, '%']
+  pulse: ['Light pulses', 0, 100, 1, 0, '%'],
+  ...LENS_FORM
 };
 const FX = {
   Light: { glow: ['Glow', 0, 200, 1, 45, '%'], glowSize: ['Glow size', 2, 400, 1, 60], shine: ['Shine', 0, 100, 1, 0, '%'], shineAngle: ['Shine angle', -180, 180, 1, 35, '°'], back: ['Backdrop', 0, 100, 1, 26, '%'], backAngle: ['Direction', -180, 180, 1, 40, '°'] },
@@ -40,6 +41,7 @@ const STYLES = [
   { id: 'rain', name: 'Rain', kind: 'trace', trace: 4, use: S.filter(k => k !== 'pulse'), form: { flows: 260, width: 3, length: 160, light: 80 } },
   { id: 'outrun', name: 'Outrun', kind: 'field', use: ['speed', 'horizon', 'sun', 'stripes', 'peaks', 'rocks', 'rockSize', 'road', 'car', 'palms', 'city', 'bends', 'mirror', 'titleSize', 'titleY', 'width', 'flows'], names: { flows: 'Stars', width: 'Line width' }, form: { flows: 180, width: 1.6 }, palette: 'Outrun' },
   { id: 'camcorder', name: 'Camcorder', kind: 'tape', use: ['glitch', 'pace', 'sfx', 'crackle', 'hiss', 'track', 'jitter', 'bleed', 'wear', 'head', 'faded', 'shake', 'osd', 'evolve'], form: {} },
+  { id: 'lens', name: 'Lens', kind: 'lens', use: [...Object.keys(LENS_FORM), 'evolve'], form: lensLook('Anamorphic').values },
   { id: 'blank', name: 'Effects only', kind: 'field', use: [], form: {} },
   { id: 'custom', name: 'Custom', kind: 'custom', use: S, form: {} }
 ];
@@ -58,9 +60,9 @@ const RATIOS = [[16, 9], [9, 16], [4, 3], [3, 4], [3, 2], [2, 3], [1, 1], [21, 9
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('lumen2.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lumen2.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 /* A style's first slider positions; custom code can choose its own with @start. */
 const formOf = s => ({ ...defaults(FORM), ...s.form, ...(s.kind === 'custom' ? declared().start : {}) });
-const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
+const fresh = () => ({ size: { ratio: 0, mp: 2, w: 1920, h: 1080 }, style: 'flow', forms: {}, fx: defaults(FX_FLAT), palette: presetColors('Reef'), seed: 'lumen', alpha: false, custom: { name: EXAMPLES[0].name, lang: 'js', code: EXAMPLES[0].code }, chars: '', tape: { ...TAPE }, lens: { ...LENS }, title: { ...TITLE }, seen: [], anim: { dur: 8, tracks: { evolve: { m: 'flow', amp: 2, n: 1 } } }, video: { format: 'mp4', size: 0, fps: 30, quality: 0.16, repeat: 1 } });
 let state = { ...fresh(), ...store.get('state', {}) };
-state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.title = { ...TITLE, ...state.title };
+state.fx = { ...defaults(FX_FLAT), ...state.fx }; state.tape = { ...TAPE, ...state.tape }; state.lens = { ...LENS, ...state.lens }; state.title = { ...TITLE, ...state.title };
 let media = null;
 let core, renderer, runner, exportRunner, custom = null;
 
@@ -69,7 +71,7 @@ let codeInfo = { code: null, list: [], controls: null, start: {} };
 function declared() { const c = state.custom.code; if (codeInfo.code !== c) { try { codeInfo = { code: c, ...codeSettings(c, state.custom.lang) }; } catch { codeInfo = { code: c, list: [], controls: null, start: {} }; } } return codeInfo; }
 const myValues = () => Object.fromEntries(declared().list.map(s => [s.key, state.custom.values?.[s.key] ?? s.def]));
 const mySpec = k => state.style === 'custom' && k.startsWith('my:') ? declared().list.find(s => 'my:' + s.key === k)?.spec : undefined, specOf = k => FORM[k] || FX_FLAT[k] || mySpec(k);
-const useOf = s => s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
+const useOf = s => s.kind === 'lens' && state.lens.footage === 'media' ? s.use.filter(k => k !== 'evolve') : s.kind !== 'custom' ? s.use : declared().controls || s.use.filter(k => k !== 'pulse' && (state.custom.lang === 'js' || !['light', 'soft', 'ink'].includes(k)));
 const formFor = id => ({ ...formOf(styleOf(id)), ...state.forms[id] }), form = () => formFor(state.style);
 const rgbOf = list => Uint8Array.from(list.flatMap(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))));
 const rgbList = () => rgbOf(state.palette);
@@ -100,7 +102,7 @@ function valuesAt(t, moving = loops()) {
     const spec = specOf(k); if (!spec || (FORM[k] && !use.includes(k))) continue;
     if (tr.m === 'flow') { loop = Math.max(2, Math.min(64, Math.round(Math.abs(tr.amp)))); drift = (tr.amp < 0 ? (1 - t) % 1 : t % 1) * loop; continue; }
     const own = k.startsWith('my:'), box = own ? my : FORM[k] ? f : fx, name = own ? k.slice(3) : k, base = box[name]; let v = tr.m === 'travel' ? travelAt(tr, t, frameCount()) : base + tr.amp * waveOf(tr.m, t, tr.n);
-    if (spec[1] >= 0 && (tr.m === 'travel' ? !own && k !== 'titleY' : base >= spec[1])) v = Math.max(v, spec[1]);
+    if (spec[1] >= 0 && (tr.m === 'travel' ? !own && k !== 'titleY' && !LENS_PLACES.includes(k) : base >= spec[1])) v = Math.max(v, spec[1]);
     box[name] = v;
   }
   return { form: f, fx, drift, loop, my };
@@ -113,7 +115,14 @@ function tapeParts(f, t, seed) {
   const id = state.tape.footage, blue = id === 'blue' || id === 'media', s = blue ? { id: 'blue', kind: 'field' } : styleOf(id), g = blue ? defaults(FORM) : formFor(id), dur = state.anim.dur;
   return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + f.evolve }, ...(id === 'outrun' ? roadParts(g, t) : {}) }, tape: { size: Math.max(f.osd, 1) / 100, text: tapeText(state.tape, t * dur), motion: tapeMotion(t, dur, f, seed) } };
 }
-function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
+/* What the Lens looks at, and its optics. With Stop motion the footage advances in jumps while the lens moves smoothly. */
+function lensParts(f, t, seed) {
+  const dur = state.anim.dur, at = lensTime(t, dur, f), id = state.lens.footage, { w, h } = state.size, optics = lensOptics(f, state.lens, w, h, t, dur, f.lNoise > 0 ? Math.floor(t * dur * 24 + 1e-6) : 0);
+  if (id === 'media' && media) return { foot: { style: 'media', kind: 'media', form: defaults(FORM), media: { item: media, fit: state.lens.fit, view: optics.lView } }, lens: optics };
+  const own = id === 'media' || id === 'lights', s = own ? { id: 'lights', kind: 'field' } : styleOf(id), g = own ? defaults(FORM) : formFor(id), held = at === t ? null : valuesAt(at);
+  return { foot: { style: s.id, kind: s.kind, trace: s.trace, form: { ...g, evolve: g.evolve + (held ? held.form : f).evolve }, ...(held ? { drift: held.drift, loop: held.loop } : {}), ...(id === 'outrun' ? roadParts(g, at) : {}) }, lens: optics };
+}
+function scene(t = time) { const s = styleOf(state.style), v = valuesAt(t); const seed = core.seed(state.seed); return { style: s.id, kind: s.kind, trace: s.trace, seed, palette: rgbList(), ...v, ...(s.kind === 'tape' ? tapeParts(v.form, t, seed) : {}), ...(s.kind === 'lens' ? lensParts(v.form, t, seed) : {}), ...(s.id === 'outrun' ? roadParts(v.form, t) : {}), alpha: state.alpha, custom, time: t, frame: loops() ? Math.round(t * state.anim.dur * 24) : 0 }; }
 function previewSize() { const { w, h } = state.size, k = Math.min(1, Math.sqrt(PREVIEW_MAX / (w * h))) * (dragging || playing ? slow : 1); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }
 function fit() {
   const c = $('canvas'), v = $('view'), { w, h } = state.size;
@@ -221,7 +230,7 @@ function toggleTrack(key) {
 }
 
 /* ---- motion ---- */
-const ownClock = () => state.style === 'custom' && (/\bctx\.(time|loopNoise)\b|\buTime\b/.test(state.custom.code) || !!codeSound()), selfMoving = () => state.style === 'camcorder' || state.style === 'outrun' || ownClock();
+const ownClock = () => state.style === 'custom' && (/\bctx\.(time|loopNoise)\b|\buTime\b/.test(state.custom.code) || !!codeSound()), lensMoves = () => state.style === 'lens' && ((filming() && !!media.video) || ['outrun'].includes(state.lens.footage) || form().lNoise > 0 || form().lLeak > 0), selfMoving = () => state.style === 'camcorder' || lensMoves() || state.style === 'outrun' || ownClock();
 const MOTION_SETS = {
   Calm: { evolve: ['flow', 2, 1] },
   Fast: { evolve: ['flow', 6, 1] },
@@ -234,7 +243,7 @@ function setMotion(name) { state.anim.tracks = Object.fromEntries(Object.entries
 function motionNote() {
   const use = useOf(styleOf(state.style)), list = Object.entries(state.anim.tracks).filter(([k]) => sliders[k] && (FX_FLAT[k] || use.includes(k) || mySpec(k)));
   const jumps = list.filter(([k, t]) => t.m === 'travel' ? t.from !== t.to : t.m === 'sweep' && !(specOf(k)[5] === '°' && t.amp % 360 === 0)).map(([k]) => sliders[k].label.textContent);
-  if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
+  if (selfMoving()) { $('motionNote').textContent = (state.style === 'custom' ? 'Your code moves with the loop while playing.' : state.style === 'outrun' ? 'The road and the title always move while playing.' : state.style === 'lens' ? 'The footage, light leaks and noise move by themselves while playing.' : 'The tape, its glitches and the clock always move while playing.') + (list.length ? ` Also moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}.` : ''); return; }
   $('motionNote').textContent = !list.length ? 'Nothing moves yet. Press the wave next to any slider to animate it.' : jumps.length ? `The loop jumps back at its end because of: ${jumps.join(', ')}.` : `Moving: ${list.map(([k]) => sliders[k].label.textContent).join(', ')}. Press the wave next to a slider to add or remove it.`;
 }
 function showTime() {
@@ -263,7 +272,7 @@ async function exportVideo() {
   for (const id of ['styles', 'panel', 'transport', 'editor']) $(id).inert = true; for (const b of document.querySelectorAll('header button, #exporter .chips button')) b.disabled = true;
   let ownCustom = null; const began = performance.now();
   const sceneAt = async i => {
-    const t = (i % once) / once; time = t; if (filming()) await seekMedia(media, t * state.anim.dur); const sc = scene(t); if (mp4 && was.alpha) { sc.alpha = false; sc.fx.back = 0; }
+    const t = (i % once) / once; time = t; if (filming()) await seekMedia(media, footTime(t) * state.anim.dur); const sc = scene(t); if (mp4 && was.alpha) { sc.alpha = false; sc.fx.back = 0; }
     if (sc.kind === 'custom' && state.custom.lang === 'js') { const data = await exportRunner.run(jsJob(w, h, sc)); ownCustom = { id: 'video' + data.id, w, h, data }; sc.custom = ownCustom; }
     if (i % 3 === 0) showTime(); return sc;
   };
@@ -326,19 +335,20 @@ function randomColors(n) { const b = core.randomPalette(randomInt(), n); return 
 
 /* ---- sound ---- */
 const player = new SoundPlayer(); let muted = false, soundKey = '', soundMix = null, soundTimer;
-const hasOriginal = () => filming() && !!media.sound && state.tape.original, codeSound = () => state.style === 'custom' ? soundCode(state.custom.lang, state.custom.code) : null;
-const hasSound = () => !!codeSound() || (state.style === 'camcorder' && (hasOriginal() || state.tape.tapeSound));
+const hasOriginal = () => filming() && !!media.sound && rig().original, codeSound = () => state.style === 'custom' ? soundCode(state.custom.lang, state.custom.code) : null;
+const taped = () => state.style === 'camcorder' && state.tape.tapeSound;
+const hasSound = () => !!codeSound() || hasOriginal() || taped();
 let soundRunner, soundAsked = '', soundPromise = null, soundError = '', soundInfo = '';
 /* The loop's sound, made again only when something it depends on has changed. */
 function currentSound() {
   if (!hasSound()) return Promise.resolve(null); const f = form(), dur = state.anim.dur, seed = core.seed(state.seed), own = hasOriginal(), code = codeSound();
-  const key = JSON.stringify(code ? [code, dur, seed, f, state.fx, state.palette, myValues(), state.anim.tracks, state.size.w, state.size.h] : [own && media.stamp, state.tape.tapeSound, dur, state.tape.tapeSound && [seed, f, state.anim.tracks]]);
+  const key = JSON.stringify(code ? [code, dur, seed, f, state.fx, state.palette, myValues(), state.anim.tracks, state.size.w, state.size.h] : [own && media.stamp, taped(), dur, taped() && [seed, f, state.anim.tracks]]);
   if (key === soundKey) return Promise.resolve(soundMix); if (key === soundAsked) return soundPromise;
   soundAsked = key; const mine = soundPromise = (async () => {
     await null;   // lets `mine` exist before the work can finish
     try {
       let mix; if (code) mix = await composeSound(code, dur, seed);
-      else mix = mixSound(core, { sound: own ? media.sound : null, length: own ? media.length : 0, dur, tape: state.tape.tapeSound, sfx: Math.max(0, f.sfx) / 100, wear: Math.max(0, f.hiss) / 100, crackle: Math.max(0, f.crackle) / 100, seed, at: t => tapeMotion(t, dur, valuesAt(t, true).form, seed) });
+      else mix = mixSound(core, { sound: own ? media.sound : null, length: own ? media.length : 0, dur, tape: taped(), sfx: Math.max(0, f.sfx) / 100, wear: Math.max(0, f.hiss) / 100, crackle: Math.max(0, f.crackle) / 100, seed, at: t => tapeMotion(t, dur, valuesAt(t, true).form, seed) });
       if (soundAsked === key) { soundMix = mix; soundKey = key; } return mix;
     } finally { if (soundPromise === mine) soundAsked = ''; }
   })();
@@ -362,41 +372,45 @@ function soundChanged() {
   soundTimer = setTimeout(async () => { if (!playing) return; if (!hasSound() || muted) { player.stop(); return; } const was = soundMix; try { const mix = await currentSound(); if (playing && !muted && mix === soundMix && (mix !== was || !player.node)) await player.start(mix, state.anim.dur, time); } catch (e) { soundFailed(e); } }, 180);
 }
 function syncSound() {
-  const own = filming() && !!media.sound; press($('sChips'), b => state.tape[b.dataset.k] && (b.dataset.k !== 'original' || own)); $('sChips').children[0].disabled = !own; $('mute').hidden = !hasSound(); $('mute').setAttribute('aria-pressed', muted);
+  const own = filming() && !!media.sound; press($('sChips'), b => rig()[b.dataset.k] && (b.dataset.k !== 'original' || own)); $('sChips').children[0].disabled = !own; $('mute').hidden = !hasSound(); $('mute').setAttribute('aria-pressed', muted);
   $('sNote').textContent = filming() && media.video && !media.sound ? 'No sound could be read from this video.' : '';
 }
 
 /* ---- the visitor's own photo or video ---- */
-const filming = () => !!media && state.style === 'camcorder' && state.tape.footage === 'media';
+/* Camcorder and Lens both look at some footage: these are the settings of the one in use. */
+const rig = () => state.style === 'lens' ? state.lens : state.tape, rigged = () => state.style === 'lens' || state.style === 'camcorder';
+const filming = () => !!media && rigged() && rig().footage === 'media';
+const footTime = t => state.style === 'lens' ? lensTime(t, state.anim.dur, valuesAt(t).form) : t;
 let seeking = false;
 /* Keeps an imported video in step with the loop: it plays along, or shows the exact moment when paused. */
 function followMedia() {
   const v = media?.video; if (!v) return; if (!filming()) { v.pause(); return; }
-  const at = media.length ? (time * state.anim.dur) % media.length : 0;
+  const still = footTime(time), at = media.length ? ((playing ? time : still) * state.anim.dur) % media.length : 0;
   if (playing) {
     if (v.paused && !seeking) v.play().catch(() => {});
     const off = Math.abs(v.currentTime - at); if (Math.min(off, media.length - off) > 0.3 && !v.seeking) v.currentTime = at;
-    if (v.readyState > 1 && !v.seeking) media.frame = v.currentTime;
+    if (v.readyState > 1 && !v.seeking && (still === time || media.held !== still)) { media.frame = v.currentTime; media.held = still; }
   } else if (!seeking && Math.abs(media.frame - at - 0.001) > 0.004) { seeking = true; const m = media; seekMedia(m, at).catch(() => { m.frame = at + 0.001; }).finally(() => { seeking = false; draw(); }); }
 }
 async function importMedia(file) {
   if (!file || exporting) return; $('mPick').disabled = true; $('mPick').textContent = 'Opening…';
   try {
     const next = await openMedia(file, renderer.maxSize), length = next.length; if (media?.length && !length) { state.anim.dur = 8; $('dur').value = '8'; } closeMedia(media); media = next; if (media.video) await seekMedia(media, 0);
-    state.tape.footage = 'media'; state.style = 'camcorder'; if (media.sound) state.tape.tapeSound = true; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
-    time = 0; syncStyle(); syncExport(); draw(); commit(); thumbsSoon(); notice(media.note || (length > 60 ? 'Video ready. The loop uses its first 60 seconds; change Loop to use more.' : `${media.video ? 'Video' : 'Photo'} ready. It stays on your device.`));
+    if (!rigged()) state.style = 'camcorder'; rig().footage = 'media'; if (media.sound && state.style === 'camcorder') state.tape.tapeSound = true; if (length) { state.anim.dur = +Math.max(0.2, Math.min(60, length)).toFixed(2); $('dur').value = tidy(state.anim.dur); }
+    const plain = state.style === 'lens' && state.fx.glow === FX_FLAT.glow[4]; if (plain) state.fx.glow = 0;   // Lumen's usual glow veils a real photo
+    time = 0; syncStyle(); syncExport(); draw(); commit(); thumbsSoon(); notice(media.note || (plain && !(length > 60) ? `${media.video ? 'Video' : 'Photo'} ready. It stays on your device. Glow was set to 0 to keep it clear.` : '') || (length > 60 ? 'Video ready. The loop uses its first 60 seconds; change Loop to use more.' : `${media.video ? 'Video' : 'Photo'} ready. It stays on your device.`));
   } catch (e) { notice(e.message); }
   $('mPick').disabled = false; $('mPick').textContent = 'Import photo or video'; $('mFile').value = '';
 }
 function syncMedia() {
-  const on = state.tape.footage === 'media'; $('mBox').hidden = !on; press($('mFit'), b => b.dataset.v === state.tape.fit); $('mTools').hidden = !media; $('mLength').hidden = !media?.length; $('mFit').parentElement.hidden = !media;
+  const on = rig().footage === 'media'; $('mBox').hidden = !on; press($('mFit'), b => b.dataset.v === rig().fit); $('mTools').hidden = !media; $('mLength').hidden = !media?.length; $('mFit').parentElement.hidden = !media;
   $('mName').textContent = media ? `${media.name}, ${media.w} × ${media.h}${media.length ? `, ${media.length.toFixed(1)} s${media.sound ? ', with sound' : ', no sound'}` : ''}` : 'No file open. Files are not kept when the page reloads: import it again.';
 }
 function setupMedia() {
-  for (const b of $('sChips').children) b.onclick = () => { state.tape[b.dataset.k] = !state.tape[b.dataset.k]; syncStyle(); commit(); };
+  for (const b of $('sChips').children) b.onclick = () => { rig()[b.dataset.k] = !rig()[b.dataset.k]; syncStyle(); commit(); };
   $('mute').onclick = () => { muted = !muted; syncSound(); playSound(); };
   $('mPick').onclick = () => $('mFile').click(); $('mFile').onchange = () => importMedia($('mFile').files[0]);
-  for (const b of $('mFit').children) b.onclick = () => { state.tape.fit = b.dataset.v; syncMedia(); draw(); commit(); };
+  for (const b of $('mFit').children) b.onclick = () => { rig().fit = b.dataset.v; syncMedia(); draw(); commit(); };
   $('mSize').onclick = () => { const k = Math.min(1, Math.sqrt(8.3e6 / (media.w * media.h))); Object.assign(state.size, { ratio: -1, w: Math.round(media.w * k / 2) * 2, h: Math.round(media.h * k / 2) * 2 }); clampSize(); sizeChanged(); };
   $('mLength').onclick = () => { state.anim.dur = +Math.min(600, Math.max(0.2, media.length)).toFixed(2); $('dur').value = tidy(state.anim.dur); showTime(); syncExport(); draw(); commit(); };
   const files = e => [...(e.dataTransfer?.types || [])].includes('Files'); let depth = 0;
@@ -407,26 +421,55 @@ function setupMedia() {
 
 /* ---- viewfinder ---- */
 const TAPE_SHOW = { showDate: 'Date', showTime: 'Time', runs: 'Clock runs', h12: 'AM / PM', counter: 'Counter', battery: 'Battery', frame: 'Frame' };
-const TAPE_FIELDS = { tFootage: 'footage', tStatus: 'status', tCaption: 'caption', tDate: 'date', tTime: 'time', tDateStyle: 'dateStyle', tColor: 'color' };
+const TAPE_FIELDS = { tStatus: 'status', tCaption: 'caption', tDate: 'date', tTime: 'time', tDateStyle: 'dateStyle', tColor: 'color' };
 const TITLE_FIELDS = { oText: 'text', oSub: 'sub', oMotion: 'motion' };
-function syncTape() { for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); syncSound(); }
+function syncTape() {
+  const kind = state.style === 'lens' ? 'lens' : 'tape'; for (const o of $('tFootage').children) if (o.dataset.only) o.hidden = o.disabled = o.dataset.only !== kind;
+  $('tFootage').value = rig().footage; $('sChips').children[1].hidden = kind === 'lens'; syncLens();
+  for (const [set, from] of [[TAPE_FIELDS, state.tape], [TITLE_FIELDS, state.title]]) for (const [id, k] of Object.entries(set)) if (document.activeElement !== $(id) || $(id).tagName === 'SELECT') $(id).value = from[k]; press($('tShow'), b => state.tape[b.dataset.k]); syncMedia(); syncSound(); }
 function setupTape() {
-  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'media', textContent: 'My photo or video' }));
+  $('tFootage').replaceChildren(...STYLES.filter(s => s.kind === 'field' || s.kind === 'trace').map(s => el('option', { value: s.id, textContent: s.id === 'blank' ? 'Nothing (text and noise)' : s.name })), el('option', { value: 'blue', textContent: 'Blue screen' }), el('option', { value: 'lights', textContent: 'Night lights' }), el('option', { value: 'media', textContent: 'My photo or video' }));
+  for (const o of $('tFootage').children) { if (o.value === 'blue' || o.value === 'blank') o.dataset.only = 'tape'; if (o.value === 'lights') o.dataset.only = 'lens'; }
+  $('tFootage').addEventListener('input', () => { rig().footage = $('tFootage').value; syncStyle(); if (rig().footage === 'media' && !media) $('mFile').click(); draw(); }); $('tFootage').addEventListener('change', () => { syncTape(); soundChanged(); commit(); thumbsSoon(); });
   $('tDateStyle').replaceChildren(...Object.entries(DATE_STYLES).map(([v, t]) => el('option', { value: v, textContent: t })));
   $('tShow').replaceChildren(...Object.entries(TAPE_SHOW).map(([k, t]) => { const b = el('button', { textContent: t, onclick: () => { state.tape[k] = !state.tape[k]; syncTape(); draw(); commit(); } }); b.dataset.k = k; return b; }));
-  for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; if (k === 'footage') { syncStyle(); if (state.tape.footage === 'media' && !media) $('mFile').click(); } draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
+  for (const [id, k] of Object.entries(TAPE_FIELDS)) { $(id).addEventListener('input', () => { if ($(id).value || k === 'status' || k === 'caption') state.tape[k] = $(id).value; draw(); }); $(id).addEventListener('change', () => { syncTape(); commit(); thumbsSoon(); }); }
   $('oMotion').replaceChildren(...Object.entries(TITLE_MOTIONS).map(([v, t]) => el('option', { value: v, textContent: t })));
   for (const [id, k] of Object.entries(TITLE_FIELDS)) { $(id).addEventListener('input', () => { state.title[k] = $(id).value; draw(); }); $(id).addEventListener('change', () => { commit(); thumbsSoon(); }); }
   $('tNow').onclick = () => { const d = new Date(), z = v => String(v).padStart(2, '0'); state.tape.date = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; state.tape.time = [d.getHours(), d.getMinutes(), d.getSeconds()].map(z).join(':'); syncTape(); draw(); commit(); };
 }
 
+/* ---- lens ---- */
+const lensKey = () => JSON.stringify([state.lens.shape, Object.keys(LENS_FORM).filter(k => !LENS_OWN.includes(k)).map(k => form()[k])]);
+function syncLens() {
+  if (state.style !== 'lens') { $('aim').hidden = true; return; } const now = lensKey();
+  press($('lLooks'), b => { const l = lensLook(b.dataset.v); return JSON.stringify([l.shape, Object.values(l.values)]) === now; }); press($('lShape'), b => b.dataset.v === state.lens.shape); $('lStreakColor').value = state.lens.streak;
+}
+function setLook(name) { const l = lensLook(name); state.lens.shape = l.shape; state.forms.lens = { ...state.forms.lens, ...l.values }; syncStyle(); draw(); commit(); }
+/* Pointing at the picture places the focus there, whatever the distortion does to it. */
+let aimTimer;
+function aim(e) {
+  const r = $('canvas').getBoundingClientRect(), f = valuesAt(time).form, { w, h } = state.size, [x, y] = lensUnbend(f, w, h, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  Object.assign(state.forms.lens ||= {}, { lFocusX: +(x * 100).toFixed(1), lFocusY: +(y * 100).toFixed(1) }); for (const k of ['lFocusX', 'lFocusY']) sliders[k].show(); drag(true); draw();
+  const a = $('aim'); a.hidden = false; a.style.left = e.clientX + 'px'; a.style.top = e.clientY + 'px'; a.style.opacity = 1; clearTimeout(aimTimer); aimTimer = setTimeout(() => { a.style.opacity = 0; }, 700);
+}
+function setupLens() {
+  $('lLooks').replaceChildren(...Object.keys(LENS_LOOKS).map(n => { const b = el('button', { textContent: n, onclick: () => setLook(n) }); b.dataset.v = n; return b; }));
+  for (const b of $('lShape').children) b.onclick = () => { state.lens.shape = b.dataset.v; syncLens(); draw(); commit(); };
+  $('lStreakColor').addEventListener('input', () => { state.lens.streak = $('lStreakColor').value; draw(); }); $('lStreakColor').addEventListener('change', commit);
+  const c = $('canvas'); let held = false;
+  c.addEventListener('pointerdown', e => { if (state.style !== 'lens' || exporting || e.button) return; e.preventDefault(); held = true; c.setPointerCapture(e.pointerId); aim(e); });
+  c.addEventListener('pointermove', e => { if (held) aim(e); }); for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => { if (held) { held = false; drag(false); commit(); } });
+}
+
 /* ---- styles ---- */
 let thumbTimer;
 function thumbsSoon() { clearTimeout(thumbTimer); thumbTimer = setTimeout(thumbs, 350); }
+const lensThumb = (f, w, h, seed) => { const p = lensParts(f, 0, seed); return { ...p, lens: lensOptics(f, state.lens, w, h, 0, state.anim.dur, 0) }; };
 function thumbs() {
   const w = 168, h = 105, base = scene();
   for (const s of STYLES) { if (s.kind === 'custom' || s.id === 'blank') continue;
-    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, foot: null, tape: null, road: null, ...(s.id === 'outrun' ? roadParts(formOf(s), 0, presetColors(s.palette)) : {}), ...(s.kind === 'tape' ? tapeParts({ ...formOf(s), osd: 210 }, 0, base.seed) : {}), time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
+    const px = renderer.pixels('thumb', w, h, { ...base, style: s.id, kind: s.kind, trace: s.trace, form: { ...formOf(s), width: formOf(s).width * 2.2, flows: s.kind === 'trace' ? formOf(s).flows * 0.6 : formOf(s).flows }, fx: { ...defaults(FX_FLAT), grain: 0, vignette: 0 }, alpha: false, custom: null, foot: null, tape: null, lens: null, road: null, ...(s.id === 'outrun' ? roadParts(formOf(s), 0, presetColors(s.palette)) : {}), ...(s.kind === 'tape' ? tapeParts({ ...formOf(s), osd: 210 }, 0, base.seed) : {}), ...(s.kind === 'lens' ? lensThumb(formOf(s), w, h, base.seed) : {}), time: 0, drift: 0, loop: 0, frame: 0, ...(s.palette ? { palette: rgbOf(presetColors(s.palette)) } : {}) });
     const img = new ImageData(w, h); for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     $('t-' + s.id).getContext('2d').putImageData(img, 0, 0); }
 }
@@ -451,13 +494,14 @@ function setStyle(id) { state.style = id; const own = styleOf(id).palette; if (o
 function syncStyle() {
   const s = styleOf(state.style); press($('styles'), b => b.dataset.id === s.id);
   const use = useOf(s); buildMine(); for (const k in FORM) { sliders[k].box.hidden = !use.includes(k) || (['sfx', 'crackle', 'hiss'].includes(k) && !state.tape.tapeSound); sliders[k].call(s.names?.[k] || sliders[k].name); }
-  $('formGroup').hidden = !use.length; $('glyphRow').hidden = s.id !== 'matrix' && !(s.id === 'camcorder' && state.tape.footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(s.id === 'camcorder' && state.tape.footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
+  $('formGroup').hidden = !use.some(k => !LENS_FORM[k]); for (const g of document.querySelectorAll('.lensPart')) g.hidden = s.id !== 'lens'; $('footGroup').hidden = !rigged(); $('lensGroup').hidden = s.id !== 'lens'; $('canvas').classList.toggle('aiming', s.id === 'lens'); $('glyphRow').hidden = s.id !== 'matrix' && !(rigged() && rig().footage === 'matrix'); $('tapeGroup').hidden = s.id !== 'camcorder'; $('titleGroup').hidden = s.id !== 'outrun' && !(rigged() && rig().footage === 'outrun'); syncTape(); for (const k in sliders) sliders[k].show(); motionNote(); showTime();
 }
 function reseed() { state.seed = randomSeed(); $('seed').value = state.seed; draw(); commit(); }
 function surprise() {
   const r = () => randomInt() / 4294967296, list = STYLES.filter(s => s.kind !== 'custom' && s.id !== 'blank'), s = list[Math.floor(r() * list.length)], f = formOf(s);
   for (const k of ['flows', 'freq', 'length', 'width', 'warp', 'spread']) { const [, min, max, step] = FORM[k]; f[k] = +Math.min(max, Math.max(min, Math.round(f[k] * 2 ** ((r() - 0.5) * 1.5) / step) * step)).toFixed(3); }
   if (s.kind === 'tape') { const from = STYLES.filter(q => q.kind === 'field' && q.id !== 'blank' || q.kind === 'trace'); state.tape.footage = from[Math.floor(r() * from.length)].id; }
+  if (s.kind === 'lens') { const looks = Object.keys(LENS_LOOKS), l = lensLook(looks[Math.floor(r() * looks.length)]); Object.assign(f, l.values); state.lens.shape = l.shape; if (!filming() && !(media && state.lens.footage === 'media')) state.lens.footage = r() < 0.5 ? 'lights' : ['waves', 'cells', 'orbits', 'rain', 'outrun', 'contours'][Math.floor(r() * 6)]; }
   state.style = s.id; if (s.palette && !state.seen.includes(s.id)) state.seen.push(s.id); state.forms[s.id] = f; state.seed = randomSeed(); state.palette = r() < 0.4 ? PRESETS[Math.floor(r() * PRESETS.length)].colors.slice() : randomColors(3 + Math.floor(r() * 4));
   Object.assign(state.fx, { glow: Math.round(20 + r() * 60), glowSize: Math.round(20 + r() * 140), vignette: Math.round(r() * 40), grain: Math.round(r() * 8), chroma: r() < 0.3 ? Math.round(r() * 12) : 0, shine: r() < 0.25 ? Math.round(r() * 30) : 0, shineAngle: Math.round(r() * 360 - 180), backAngle: Math.round(r() * 360 - 180), blur: 0, hue: 0, exposure: 0 });
   syncAll(); draw(); commit(); thumbsSoon();
@@ -472,7 +516,7 @@ async function download() {
   const b = $('download'); b.disabled = true; b.textContent = 'Preparing…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    if (filming()) await seekMedia(media, time * state.anim.dur);
+    if (filming()) await seekMedia(media, footTime(time) * state.anim.dur);
     const { w, h } = state.size, sc = scene(); let name = 'page'; const cv = $('canvas');
     if (sc.kind === 'custom' && state.custom.lang === 'js' && !(custom && custom.w === w && custom.h === h && jsKey === jobKey(jsJob(w, h, sc)))) { const data = await exportRunner.run(jsJob(w, h, sc)); sc.custom = { id: 'export' + data.id, w, h, data }; name = 'export'; }
     if (cv.width !== w || cv.height !== h) name = 'export';
@@ -578,11 +622,12 @@ async function start() {
   $('shuffle').onclick = () => { const p = state.palette.slice(), was = p.join(); for (let n = 0; n < 9 && p.join() === was; n++) for (let i = p.length - 1; i > 0; i--) { const j = randomInt() % (i + 1); [p[i], p[j]] = [p[j], p[i]]; } setPalette(p); };
   const recolor = () => setPalette(randomColors(state.palette.length)); $('recolor').onclick = recolor;
   const setForm = (k, v) => { (state.forms[state.style] ||= {})[k] = v; };
-  const formGroup = group('Form', Object.entries(FORM).map(([k, s]) => slider(k, s, () => form()[k], v => setForm(k, v)))); formGroup.id = 'formGroup';
+  const formGroup = group('Form', Object.entries(FORM).filter(([k]) => !LENS_FORM[k]).map(([k, s]) => slider(k, s, () => form()[k], v => setForm(k, v)))); formGroup.id = 'formGroup';
   const chars = el('input', { id: 'chars', placeholder: 'Kana and digits, or type your own', spellcheck: false }); chars.setAttribute('aria-label', 'Characters');
   chars.addEventListener('input', () => { state.chars = chars.value; renderer.setGlyphs(state.chars); draw(); }); chars.addEventListener('change', commit);
   formGroup.append(el('div', { className: 'row', id: 'glyphRow' }, el('span', { className: 'label', textContent: 'Characters' }), chars));
-  $('groups').replaceChildren(formGroup, ...Object.entries(FX).map(([t, spec]) => group(t, Object.entries(spec).map(([k, s]) => slider(k, s, () => state.fx[k], v => { state.fx[k] = v; })))));
+  const lensGroups = Object.entries(LENS_GROUPS).map(([t, spec]) => { const g = group(t, Object.entries(spec).map(([k, s]) => slider(k, s, () => form()[k], v => { setForm(k, v); syncLens(); }))); g.className = 'lensPart'; return g; });
+  $('groups').replaceChildren(...lensGroups, formGroup, ...Object.entries(FX).map(([t, spec]) => group(t, Object.entries(spec).map(([k, s]) => slider(k, s, () => state.fx[k], v => { state.fx[k] = v; })))));
   $('seed').addEventListener('input', () => { state.seed = $('seed').value; draw(); }); $('seed').addEventListener('change', commit); $('reseed').onclick = reseed;
   $('motions').replaceChildren(...Object.keys(MOTION_SETS).map(n => el('button', { textContent: n, onclick: () => setMotion(n) })), el('button', { textContent: 'None', onclick: () => setMotion('') }));
   $('play').onclick = () => playing ? pause() : play();
@@ -600,7 +645,7 @@ async function start() {
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); reseed(); }
     if (e.key === 'k') $('play').click(); if (e.key === 'r') surprise(); if (e.key === 'p') recolor(); if (e.key === 'd' && !$('download').disabled) download();
   });
-  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTools(); setupTape(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
+  new ResizeObserver(fit).observe($('view')); setupEditor(); setupTools(); setupTape(); setupLens(); setupMedia(); syncAll(); historyButtons(); refreshCustomShader(); draw();
   requestAnimationFrame(() => setTimeout(thumbs, 60));
 }
 start().catch(e => { $('info').textContent = 'Lumen could not start: ' + e.message; });

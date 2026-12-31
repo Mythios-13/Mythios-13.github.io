@@ -6,7 +6,8 @@ Procedural wallpaper and overlay generator, in one HTML file: open `dist/index.h
 - `web/shaders.js`, `web/engine.js`: the WebGL 2 pipeline (ink, blur, bloom, final).
 - `web/tape.js`: the Camcorder style (viewfinder text, tape glitches).
 - `web/outrun.js`: the Outrun style (road, rocks, chrome title).
-- `web/media.js`: the visitor's photo or video as Camcorder footage, read in the page only.
+- `web/lens.js`: the Lens style (focus, bokeh, anamorphic streaks, lens faults, ready-made lenses) and its Night lights scene.
+- `web/media.js`: the visitor's photo or video as Camcorder or Lens footage, read in the page only.
 - `web/sound.js`: the imported video's sound and tape faults in time with the glitches (`src/sound.blood` does the processing).
 - `web/motion.js`: animation and video export (WebCodecs to MP4, or real-time recording where WebCodecs is missing; serve over https). `src/mp4.blood` writes the MP4 index.
 - `web/tutorials.js`: the two commented lessons in the Examples list. `skills/lumen-custom-code/SKILL.md`: teaches an AI to write custom code.

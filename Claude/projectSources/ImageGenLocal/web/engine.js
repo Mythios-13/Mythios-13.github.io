@@ -193,6 +193,7 @@ class Renderer {
       const u = prog.u[k]; if (!u) continue; const v = values[k];
       if (u.type === gl.SAMPLER_2D) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(u.at, unit++); }
       else if (u.type === gl.BOOL) gl.uniform1i(u.at, v ? 1 : 0);
+      else if (u.type === gl.INT) gl.uniform1i(u.at, v);
       else if (u.type === gl.FLOAT) gl.uniform1f(u.at, v);
       else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.at, v);
       else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.at, v);
@@ -245,14 +246,14 @@ class Renderer {
   }
   /* scene: { style, kind, trace, seed, palette, form, fx, alpha, custom, time, drift, loop, frame }. Draws into `out` (null = the page). */
   render(name, w, h, scene, out = null, premul = true) {
-    const gl = this.gl, set = this.set(name, w, h), keys = set.keys, { fx, tape } = scene;
-    if (tape) scene = { ...scene, ...scene.foot };
-    const f = scene.form, dst = tape ? set.foot ||= set.make(w, h) : set.ink;
+    const gl = this.gl, set = this.set(name, w, h), keys = set.keys, { fx, tape, lens } = scene, worn = tape || lens;
+    if (worn) scene = { ...scene, ...scene.foot };
+    const f = scene.form, dst = worn ? set.foot ||= set.make(w, h) : set.ink;
     const short = Math.min(w, h), scale = short / 1080;
     this.setPalette(scene.palette);
     const seed4 = [scene.seed & 255, (scene.seed >>> 8) & 255, (scene.seed >>> 16) & 255, scene.seed >>> 24].map((v, i) => i < 3 ? v / 2.56 : v / 256);
     const js = scene.kind === 'custom' && scene.custom?.data, { drift = 0, loop = 0, time = 0, frame = 0 } = scene;
-    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit] : 0, scene.trace === 5 ? this.glyphText : 0, !!tape]);
+    const inkKey = JSON.stringify([scene.kind, scene.style, scene.seed, f, this.lutKey, js ? scene.custom.id : 0, scene.kind === 'custom' ? [this.userCode, time, scene.my] : 0, drift, loop, scene.road || 0, scene.media ? [scene.media.item.stamp, scene.media.item.frame, scene.media.fit, scene.media.view] : 0, scene.trace === 5 ? this.glyphText : 0, !!worn]);
     if (keys.ink !== inkKey) {
       if (scene.kind === 'media') {
         const m = scene.media.item, key = m.stamp + ':' + m.frame;
@@ -263,7 +264,7 @@ class Renderer {
           }
           gl.bindTexture(gl.TEXTURE_2D, this.media); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, m.source); gl.generateMipmap(gl.TEXTURE_2D); this.mediaKey = key;
         }
-        this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit' }, dst);
+        this.pass(this.program('media', () => GLSL.quad, GLSL.media), { uMedia: this.media, uSize: [w, h], uFrame: [m.w, m.h], uFit: scene.media.fit === 'fit', uView: scene.media.view || [0, 0, 0, 0] }, dst);
       } else if (scene.kind === 'trace' || js) {
         const traceKey = js ? 'js' + scene.custom.id : JSON.stringify([scene.style, scene.seed, w / short, h / short, f.flows, f.freq, f.length, f.width, f.warp, f.spread, f.evolve, f.pulse, f.bursts, drift, loop]);
         if (this.traceKey !== traceKey) {
@@ -293,6 +294,10 @@ class Renderer {
         this.pass(prog, { ...mine, uLut: this.lut, uSize: [w, h], uSeed: seed4, uFlows: f.flows, uFreq: f.freq, uLength: f.length, uWidth: f.width, uWarp: f.warp / 100, uSpread: f.spread / 100, uBaseZ: f.evolve, uDrift: drift, uLoop: loop, uTime: time, uSoft: f.soft / 100, ...(scene.road ? { uTitle: this.title, uTitleRatio: this.titleRatio, ...scene.road.motion } : {}) }, dst);
       }
       keys.ink = inkKey; keys.blur = null; keys.tape = null;
+    }
+    if (lens) {
+      const key = JSON.stringify(lens);
+      if (keys.tape !== key) { drawLens(this, set, dst, { ...lens, viewed: !scene.media && String(lens.lView) !== '1,0,0,0' }, scale, seed4); keys.tape = key; keys.blur = null; }
     }
     if (tape) {
       const osdKey = JSON.stringify([w / h, tape.text, tape.size]), tapeKey = osdKey + JSON.stringify(tape.motion);

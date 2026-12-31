@@ -1,4 +1,4 @@
-/* The visitor's own photo or video as Camcorder footage. It is read in the page and never sent anywhere. */
+/* The visitor's own photo or video as footage for the Camcorder and the Lens. It is read in the page and never sent anywhere. */
 const IMAGE_NAMES = /\.(jpe?g|png|webp|gif|avif|bmp|svg|ico|heic|heif|tiff?|jxl)$/i, VIDEO_NAMES = /\.(mp4|m4v|mov|webm|mkv|avi|ogv|3gp|mpe?g|wmv|flv|mts|m2ts)$/i;
 const once = (target, good, bad, ms, late) => new Promise((ok, no) => {
   const end = (f, v) => { clearTimeout(timer); target.removeEventListener(good, yes); target.removeEventListener(bad, nope); f(v); }, yes = () => end(ok), nope = () => end(no, new Error(late)), timer = setTimeout(nope, ms);
@@ -43,8 +43,9 @@ async function seekMedia(m, at) {
   m.frame = v.currentTime;
 }
 
-GLSL.media = () => HEAD + `in vec2 uv; uniform sampler2D uMedia; uniform vec2 uSize, uFrame; uniform bool uFit; out vec4 outColor;
+GLSL.media = () => HEAD + `in vec2 uv; uniform sampler2D uMedia; uniform vec2 uSize, uFrame; uniform bool uFit; uniform vec4 uView; out vec4 outColor;
 void main(){ vec2 p = vec2(uv.x, 1.0 - uv.y) - 0.5; float have = uFrame.x / uFrame.y, want = uSize.x / uSize.y; bool wider = have > want;
+  if (uView.x > 0.0) { p *= uSize / min(uSize.x, uSize.y); float a = cos(uView.w), b = sin(uView.w); p = vec2(a * p.x + b * p.y, a * p.y - b * p.x) / uView.x * min(uSize.x, uSize.y) / uSize - uView.yz; if (!uFit) p = 0.5 - abs(1.0 - mod(p + 0.5, 2.0)); }
   p *= (wider != uFit) ? vec2(want / have, 1.0) : vec2(1.0, have / want);
   vec2 e = (0.5 - abs(p)) * uFrame / max(fwidth(p) * uFrame, 1e-4); float in1 = clamp(min(e.x, e.y) + 0.5, 0.0, 1.0);
   vec4 c = texture(uMedia, p + 0.5); outColor = vec4(c.rgb * c.a, c.a) * in1; if (uFit) outColor.a = max(outColor.a, 1.0 - in1); }`;
