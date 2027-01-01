@@ -3084,7 +3084,7 @@ function loadFaces() {
   return loading ||= (async () => {
     missing = false; busy('Loading Faces…'); syncFaces(); const began = performance.now();
     try {
-      await new Promise((ok, no) => { const s = el('script', { src: 'lumen-faces.js?v=431964437', onload: ok, onerror: () => no(new Error('missing')) }); document.head.append(s); s.addEventListener('error', () => s.remove()); });
+      await new Promise((ok, no) => { const s = el('script', { src: 'lumen-faces.js?v=1025480010', onload: ok, onerror: () => no(new Error('missing')) }); document.head.append(s); s.addEventListener('error', () => s.remove()); });
       busy('Getting the face reader ready…'); await new Promise(r => setTimeout(r, 30)); await window.LumenFaces.wake();
       await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - began))));   // a flash would only puzzle
       Faces = window.LumenFaces; setupFaces();
