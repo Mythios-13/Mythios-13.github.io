@@ -3,13 +3,13 @@
 let photo = null, MEAN = null, eyes = null;
 ACTS.still = { name: 'Still', at: () => ({}) };
 /* off, act, pose, strong (caricature), x, y, size, then what was chosen by hand for one person; anything missing is as in the photo. */
-const CHOICES = ['cut', 'fringe', 'hat', 'beard', 'garment', 'pattern', 'neckwear'], INKS = ['main', 'second', 'hair', 'tips'], hexOf = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join(''), ofHex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const CHOICES = ['cut', 'fringe', 'hat', 'beard', 'garment', 'pattern', 'neckwear', 'cheeks', 'lips', 'lids'], INKS = ['main', 'second', 'hair', 'tips', 'blush', 'lipColor', 'lidColor'], hexOf = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join(''), ofHex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 /* What a person looks like: the photo, then the choices made by hand. */
 function dress(p, mine) {
   const f = p.found, m = mine, y = p.style = { ...f, ...Object.fromEntries(CHOICES.map(k => [k, m[k] || f[k]])), main: m.main || f.main, second: m.second || f.second };
   /* Hair of an unusual colour may have been taken for a beanie: without the hat, it gets that colour back. */
-  p.color = { ...p.color, hair: m.hair || (m.hat === 'none' && f.hat === 'beanie' ? p.hat.top : f.hair), tips: m.tips || (m.hair ? null : f.tips) }; for (const k of Object.keys(p)) if (k.startsWith('body')) delete p[k];
+  p.color = { ...p.color, hair: m.hair || (m.hat === 'none' && f.hat === 'beanie' ? p.hat.top : f.hair), tips: m.tips || (m.hair ? null : f.tips) }; for (const k of Object.keys(p)) if (k.startsWith('body')) delete p[k]; makeUp(p, m);
   if (m.fringe && m.fringe !== f.fringe) y.low = f.fringe === 'none' ? 4 : Math.min(f.low, 5);
   /* Hair and hats take time to shape: only when they change. */
   const key = [y.cut, y.fringe, y.low, y.hat] + ''; if (p.shaped === key) return; p.shaped = key; p.cuts = null; growHair(p, y); putHat(p, y);
@@ -27,7 +27,7 @@ async function readPhoto(source, w, h, tell) {
   for (const [i, f] of found.entries()) {
     const say = () => tell(`Reading faces… ${Math.round(100 * i / found.length)}%`); await say(); const mesh = eyes.mesh(f); if (mesh.sure < 5) continue;   // only a shape in the scenery
     await say(); const nets = [eyes.hair(mesh), eyes.hair(mesh, 1.4, 0.1)]; await say(); const p = measure(pic, mesh, nets, MEAN); p.photo = pic; p.sure = mesh.sure; p.glasses = findGlasses(pic, p); await say();
-    p.found1 = readHair(p); p.found = { ...p.found1, ...readClothes(p), hair: p.color.hair }; delete p.cells; delete p.specks; dress(p, {}); people.push(p);
+    p.found1 = readHair(p); p.found = { ...p.found1, ...readClothes(p), hair: p.color.hair }; Object.assign(p.found, readMakeup(p)); delete p.cells; delete p.specks; dress(p, {}); people.push(p);
   }
   /* A small doubtful face beside a sure and much larger one is only a shape. */
   const plain = people.filter(p => p.sure > 6.8 || !people.some(q => q.sure > 12 && q.s > 2.5 * p.s)); people.splice(0, people.length, ...plain);
@@ -39,7 +39,7 @@ async function readPhoto(source, w, h, tell) {
 function onStage(album, set) {
   return album.people.map((p, i) => ({ p, i, mine: set.cast[i] || {} })).filter(o => !o.mine.off).map(o => {
     const { p, mine } = o, key = JSON.stringify([...CHOICES, ...INKS].map(k => mine[k] || 0)); if (p.dressed !== key) { p.dressed = key; dress(p, { ...mine, ...Object.fromEntries(INKS.filter(k => mine[k]).map(k => [k, ofHex(mine[k])])) }); }
-    p.deep = 110; if (mine.pose !== 'front' && !ACTS[mine.act]?.facing) return o; const t = JSON.stringify([p.shaped, p.style, p.color.hair, p.color.tips]);
+    p.deep = 110; if (mine.pose !== 'front' && !ACTS[mine.act]?.facing) return o; const t = JSON.stringify([p.shaped, p.style, p.color, p.paint]);
     if (p.turnedTo?.key !== t) { const f = facing(p); growHair(f, f.style); putHat(f, f.style); f.key = t; p.turnedTo = f; } return { ...o, p: p.turnedTo };
   });
 }
@@ -87,6 +87,6 @@ function whoIsAt(album, set, w, h, t, dur, x, y) {
   for (const q of poses.slice().reverse()) { const P = q.person, u = P.s, X = (px - q.shift[4]) / q.shift[0], Y = (py - q.shift[5]) / q.shift[3], [cx, cy] = middle(P.oval); if (Math.hypot(X - cx, (Y - cy) * 0.85) < 11.5 * u || (Y > P.root[1] && Math.abs(X - P.root[0]) < 18 * u)) return q.who; } return -1;
 }
 /* What the panel shows for one person: the names read in the photo, and the present colours. */
-const about = (album, i) => { const p = album.people[i]; return { found: p.found, inks: { main: hexOf(p.style.main), second: hexOf(p.style.second), hair: hexOf(p.color.hair), tips: hexOf(p.color.tips || p.color.hair) } }; };
+const about = (album, i) => { const p = album.people[i]; return { found: p.found, inks: { main: hexOf(p.style.main), second: hexOf(p.style.second), hair: hexOf(p.color.hair), tips: hexOf(p.color.tips || p.color.hair), blush: hexOf(p.paint.blush?.c || BLUSH), lipColor: hexOf(p.color.lips), lidColor: hexOf(p.paint.lid || LID) } }; };
 const names = list => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v.name]));
-return { wake, read: readPhoto, draw: drawFaces, whoIsAt, about, looks: names(FACE_STYLES), acts: { still: 'Still', ...names(ACTS) }, menus: { cut: names(CUTS), fringe: names(FRINGES), hat: names(HATS), beard: names(BEARDS), garment: names(GARMENTS), pattern: names(PATTERNS), neckwear: names(NECKWEAR) }, extras: k => ({ only: !!FACE_STYLES[k].emoji, four: !!FACE_STYLES[k].panels }), moves: k => !!FACE_STYLES[k].fps || k === 'meme' };
+return { wake, read: readPhoto, draw: drawFaces, whoIsAt, about, looks: names(FACE_STYLES), acts: { still: 'Still', ...names(ACTS) }, menus: { cut: names(CUTS), fringe: names(FRINGES), hat: names(HATS), beard: names(BEARDS), garment: names(GARMENTS), pattern: names(PATTERNS), neckwear: names(NECKWEAR), cheeks: names(CHEEKS), lips: names(MOUTHS), lids: names(LIDS) }, extras: k => ({ only: !!FACE_STYLES[k].emoji, four: !!FACE_STYLES[k].panels }), moves: k => !!FACE_STYLES[k].fps || k === 'meme' };

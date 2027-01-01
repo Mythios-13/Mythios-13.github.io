@@ -15,7 +15,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             "<meta property=\"og:url\" content=\"${base}/\">\n<meta property=\"og:image\" content=\"${base}/share.jpg\">\n<link rel=\"canonical\" href=\"${base}/\">"
         }
         let faces = ""
-        for name in ["eyes", "sheet", "hair", "cuts", "extras", "draw", "paper", "clothes", "acts", "big", "cube", "solid", "pixel", "pop", "stage"] {
+        for name in ["eyes", "sheet", "hair", "cuts", "extras", "makeup", "ears", "draw", "paper", "clothes", "acts", "big", "cube", "solid", "pixel", "pop", "stage"] {
             faces = "$faces${part("faces/$name.js")?}"
         }
         let eyes = std.enc.base64_str(std.sys.Fs.read("build/faces.wasm")?, .Standard)

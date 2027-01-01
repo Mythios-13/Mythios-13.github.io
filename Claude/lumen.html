@@ -478,7 +478,7 @@ a.button { display: inline-flex; align-items: center; height: 28px; padding: 0 1
     <section id="wearGroup" hidden>
       <h2 id="fWearTitle">Appearance</h2>
       <div id="fWear"></div>
-      <div class="row"><button id="fNatural">Back to the photo</button></div>
+      <div class="row"><button id="fBare" title="Takes away blush, lipstick and eye shadow">No makeup</button><button id="fNatural">Back to the photo</button></div>
     </section>
     <section>
       <h2>Size</h2>
@@ -3084,7 +3084,7 @@ function loadFaces() {
   return loading ||= (async () => {
     missing = false; busy('Loading Faces…'); syncFaces(); const began = performance.now();
     try {
-      await new Promise((ok, no) => { const s = el('script', { src: 'lumen-faces.js?v=2125309869', onload: ok, onerror: () => no(new Error('missing')) }); document.head.append(s); s.addEventListener('error', () => s.remove()); });
+      await new Promise((ok, no) => { const s = el('script', { src: 'lumen-faces.js?v=431964437', onload: ok, onerror: () => no(new Error('missing')) }); document.head.append(s); s.addEventListener('error', () => s.remove()); });
       busy('Getting the face reader ready…'); await new Promise(r => setTimeout(r, 30)); await window.LumenFaces.wake();
       await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - began))));   // a flash would only puzzle
       Faces = window.LumenFaces; setupFaces();
@@ -3108,7 +3108,7 @@ function readFaces() {
 }
 /* The picture on the button before any photo is open. */
 function faceIcon(c) { const g = c.getContext('2d'), w = c.width, h = c.height; g.fillStyle = state.palette[0]; g.fillRect(0, 0, w, h); g.fillStyle = '#ffcc30'; g.beginPath(); g.arc(w / 2, h / 2, h * 0.36, 0, 7); g.fill(); g.fillStyle = g.strokeStyle = '#5b3413'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * h * 0.13, h * 0.43, h * 0.04, h * 0.065, 0, 0, 7); g.fill(); } g.lineWidth = h * 0.035; g.lineCap = 'round'; g.beginPath(); g.arc(w / 2, h * 0.5, h * 0.18, 0.5, Math.PI - 0.5); g.stroke(); }
-const WEAR = [['Hair', 'cut', ['hair', 'tips']], ['Fringe', 'fringe', []], ['Hat', 'hat', []], ['Beard', 'beard', []], ['Clothes', 'garment', ['main', 'second']], ['Pattern', 'pattern', []], ['Neck', 'neckwear', []]], INK_NAMES = { hair: 'Hair color', tips: 'Color of the locks', main: 'Main color of the clothes', second: 'Second color of the clothes' };
+const WEAR = [['Hair', 'cut', ['hair', 'tips']], ['Fringe', 'fringe', []], ['Hat', 'hat', []], ['Beard', 'beard', []], ['Clothes', 'garment', ['main', 'second']], ['Pattern', 'pattern', []], ['Neck', 'neckwear', []], ['Cheeks', 'cheeks', ['blush']], ['Lips', 'lips', ['lipColor']], ['Eyelids', 'lids', ['lidColor']]], MAKEUP = { blush: ['cheeks', 'none', 'soft'], lipColor: ['lips', 'natural', 'stick'], lidColor: ['lids', 'none', 'shadow'] }, INK_NAMES = { hair: 'Hair color', tips: 'Color of the locks', main: 'Main color of the clothes', second: 'Second color of the clothes', blush: 'Color of the cheeks', lipColor: 'Color of the lipstick', lidColor: 'Color of the eye shadow' };
 const PLACE = { strong: ['Caricature', 0, 250, 1, 130, '%'], x: ['Move across', -100, 100, 0.5, 0, '%'], y: ['Move down', -100, 100, 0.5, 0, '%'], size: ['Size', 20, 300, 1, 100, '%'] };
 const chosen = () => !album ? [] : state.faces.who < 0 ? album.people.map((_, i) => i) : [state.faces.who], castOf = i => state.faces.cast[i] || {};
 /* Changes one setting for the chosen people; nothing at all means "as in the photo". */
@@ -3134,7 +3134,8 @@ function setupFaces() {
   $('fOn').onclick = () => { setCast('off', chosen().every(i => castOf(i).off) ? undefined : true); syncFaces(); done(); }; for (const b of $('fPose').children) b.onclick = () => { setCast('pose', b.dataset.v === 'photo' ? undefined : b.dataset.v); syncFaces(); done(); };
   $('fPlace').replaceChildren(...Object.entries(PLACE).map(([k, spec]) => slider('cast:' + k, spec, () => castOf(chosen()[0])[k] ?? spec[4], v => { setCast(k, v === spec[4] ? undefined : v); $('fHome').disabled = false; }))); $('fHome').onclick = () => { for (const k of ['x', 'y', 'size']) setCast(k); syncFaces(); done(); };
   $('fWear').replaceChildren(...WEAR.map(([name, k, colors]) => { const pick = el('select', { id: 'w-' + k }, el('option', { value: '' }), ...Object.entries(Faces.menus[k]).map(([value, textContent]) => el('option', { value, textContent }))); pick.onchange = () => { setCast(k, pick.value); draw(); requestAnimationFrame(() => { syncFaces(); commit(); }); };
-    return el('div', { className: 'row' }, el('label', { className: 'label', htmlFor: 'w-' + k, textContent: name }), pick, ...colors.map(c => { const i = el('input', { type: 'color', id: 'w-' + c, title: INK_NAMES[c] }); i.setAttribute('aria-label', INK_NAMES[c]); i.addEventListener('input', () => { setCast(c, i.value); drag(true); draw(); }); i.addEventListener('change', () => { drag(false); commit(); }); return i; })); }));
+    return el('div', { className: 'row' }, el('label', { className: 'label', htmlFor: 'w-' + k, textContent: name }), pick, ...colors.map(c => { const i = el('input', { type: 'color', id: 'w-' + c, title: INK_NAMES[c] }); i.setAttribute('aria-label', INK_NAMES[c]); i.addEventListener('input', () => { setCast(c, i.value); if (MAKEUP[c]) { const [part, off, on] = MAKEUP[c]; for (const n of chosen()) if ((castOf(n)[part] || Faces.about(album, n).found[part]) === off) setCast(part, on, [n]); syncFaces(); } drag(true); draw(); }); i.addEventListener('change', () => { drag(false); commit(); }); return i; })); }));
+  $('fBare').onclick = () => { for (const [part, off] of Object.values(MAKEUP)) setCast(part, off); draw(); requestAnimationFrame(() => { syncFaces(); commit(); }); };
   $('fNatural').onclick = () => { for (const k of [...WEAR.map(w => w[1]), ...Object.keys(INK_NAMES)]) setCast(k); draw(); requestAnimationFrame(() => { syncFaces(); commit(); }); };
   $('aboutOpen').onclick = () => { $('about').hidden = !$('about').hidden; if (!$('about').hidden) $('aboutClose').focus(); }; $('aboutClose').onclick = () => { $('about').hidden = true; $('aboutOpen').focus(); }; $('about').addEventListener('keydown', e => { if (e.key === 'Escape') $('aboutClose').click(); });
   /* Dragging somebody on the picture chooses and moves them. */
